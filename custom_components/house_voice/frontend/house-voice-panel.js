@@ -1883,7 +1883,6 @@ class HouseVoicePanel extends HTMLElement {
     }
 
     /* ── Form overlay ── */
-    .form-overlay {
     .form-card {
       background: var(--bg2); border-radius: var(--card-radius);
       width: 100%; max-width: 560px; max-height: 90vh;
