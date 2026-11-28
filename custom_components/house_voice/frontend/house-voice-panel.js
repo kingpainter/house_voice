@@ -853,35 +853,59 @@ class HouseVoicePanel extends HTMLElement {
 
   // ── Condition library section (events tab) ─────────────────────────────────
 
-  _briefingsHTML() {
-    const entries = Object.entries(this._briefings).sort(([, a], [, b]) => (a.time || "").localeCompare(b.time || ""));
+  _briefingCardHTML(id, b) {
     const slotLabel = { morning: "🌅 Morgen", midday: "☀️ Middag", evening: "🌙 Aften" };
     const presenceLabel = { always: "altid", anyone_home: "når nogen er hjemme", nobody_home: "når ingen er hjemme" };
-    const cards = entries.map(([id, b]) => {
-      const comps = (b.components || []).map(c => this._events[c] ? this._esc(c) : `<s>${this._esc(c)}</s>`).join(" → ");
-      return `
-        <div class="briefing-card ${b.enabled === false ? "disabled" : ""}">
-          <div>
+    const sourceCount = (b.sources || []).length;
+    const eventCount = (b.components || []).length;
+    const missing = (b.components || []).filter(c => !this._events[c]).length;
+    const speakerCount = (b.speakers || []).length;
+    const lastRun = b.last_run ? `Sidst kørt ${this._esc(String(b.last_run))}` : "Ikke kørt endnu";
+    return `
+      <div class="briefing-card ${b.enabled === false ? "disabled" : ""}">
+        <div class="bc-head">
+          <div class="bc-time">${this._esc(b.time)}</div>
+          <div class="bc-title">
             <strong>${this._esc(b.name)}</strong>
-            <span class="badge badge-tag">${slotLabel[b.slot] || this._esc(b.slot)} kl. ${this._esc(b.time)}</span>
-            <span class="badge badge-tag">${presenceLabel[b.presence] || this._esc(b.presence)}</span>
-            ${this._weekdaysLabel(b.weekdays)}
-            ${b.enabled === false ? `<span class="badge">Slået fra</span>` : ""}
+            <span class="hint">${slotLabel[b.slot] || this._esc(b.slot)} · ${presenceLabel[b.presence] || this._esc(b.presence)}</span>
           </div>
-          <div class="hint">${comps || "<i>Ingen hændelser</i>"}</div>
-          <div class="card-actions">
-            <button class="btn-small" data-brun="${this._esc(id)}">▶ Afspil nu</button>
-            <button class="btn-small" data-bedit="${this._esc(id)}">✎ Rediger</button>
-            <button class="btn-small" data-bdel="${this._esc(id)}">🗑 Slet</button>
-          </div>
-        </div>`;
-    }).join("");
+          ${b.enabled === false ? `<span class="badge">Slået fra</span>` : ""}
+        </div>
+        <div class="bc-meta">
+          ${this._weekdaysLabel(b.weekdays)}
+          <span class="badge badge-tag">👥 ${speakerCount}</span>
+          <span class="badge badge-tag">🧩 ${eventCount + sourceCount}</span>
+          ${missing ? `<span class="badge">⚠ ${missing} mangler</span>` : ""}
+        </div>
+        <div class="hint">${lastRun}</div>
+        <div class="card-actions">
+          <button class="btn-small" data-brun="${this._esc(id)}">▶ Afspil nu</button>
+          <button class="btn-small" data-bedit="${this._esc(id)}">✎ Rediger</button>
+          <button class="btn-small" data-bdel="${this._esc(id)}">🗑 Slet</button>
+        </div>
+      </div>`;
+  }
+
+  _briefingsHTML() {
+    const entries = Object.entries(this._briefings).sort(([, a], [, b]) => (a.time || "").localeCompare(b.time || ""));
+    const body = entries.length
+      ? `<div class="briefing-grid">${entries.map(([id, b]) => this._briefingCardHTML(id, b)).join("")}</div>`
+      : `<div class="empty-state">
+           <div class="es-icon">🌅</div>
+           <p>Ingen briefinger endnu.</p>
+           <p class="hint">En briefing samler hændelser og smarte kilder og læser dem op på et fast tidspunkt.</p>
+           <button class="btn-primary" id="btn-new-briefing">＋ Opret den første</button>
+         </div>`;
     return `
       ${this._habitsHTML()}
       <div class="briefing-header">
-        <button class="btn-primary" id="btn-new-briefing">＋ Ny briefing</button>
+        <div>
+          <h3 class="bh-title">Briefinger</h3>
+          <span class="hint">Læser situationen op på faste tidspunkter</span>
+        </div>
+        ${entries.length ? `<button class="btn-primary" id="btn-new-briefing">＋ Ny briefing</button>` : ""}
       </div>
-      ${entries.length ? cards : `<div class="empty">Ingen briefinger endnu. Vælg hvilke hændelser der indgår, og hvornår de skal afspilles.</div>`}`;
+      ${body}`;
   }
 
   _briefingFormHTML() {
@@ -919,7 +943,7 @@ class HouseVoicePanel extends HTMLElement {
       return `<div class="source-row">${kindSel}${valueField}${modeSel}
         <button type="button" class="btn-small" data-sremove="${i}" title="Fjern kilde">✕</button></div>`;
     }).join("");
-    const usedAreas = new Set((d.sources || []).filter(s => s.kind === "area").map(s => s.value));
+    const usedAreas = new Set((d.sources || []).filter(src => src.kind === "area").map(src => src.value));
     const suggestions = (this._srcSuggestions || []).filter(a => !usedAreas.has(a.area));
     const suggestHTML = suggestions.length
       ? `<div class="suggest-row"><span class="hint">Foreslåede områder:</span>${suggestions.map(a => `
@@ -935,6 +959,9 @@ class HouseVoicePanel extends HTMLElement {
       .map(([v, l]) => `<option value="${v}" ${d.slot === v ? "selected" : ""}>${l}</option>`).join("");
     const presenceOpts = [["always", "altid (på klokkeslættet)"], ["anyone_home", "når nogen er hjemme"], ["nobody_home", "når ingen er hjemme"]]
       .map(([v, l]) => `<option value="${v}" ${d.presence === v ? "selected" : ""}>${l}</option>`).join("");
+    const dayChips = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"].map((n, i) =>
+      `<label class="chip"><input type="checkbox" class="b-wd" value="${i}" ${(d.weekdays || []).includes(i) ? "checked" : ""}> ${n}</label>`
+    ).join("");
     return `
       <div class="form-overlay">
         <div class="form-card briefing-form">
@@ -943,53 +970,68 @@ class HouseVoicePanel extends HTMLElement {
             <button class="close-btn" id="close-briefing">✕</button>
           </div>
           <div class="form-body">
-            <div class="field">
-              <label class="field-label">Navn <span class="req">*</span></label>
-              <input class="b-name input" type="text" value="${this._esc(d.name)}" placeholder="f.eks. Morgenbriefing">
-            </div>
-            <div class="field">
-              <label class="field-label">Tidspunkt</label>
-              <select class="b-slot input">${slotOpts}</select>
-              <input class="b-time input" type="time" value="${this._esc(d.time)}">
-            </div>
-            <div class="field">
-              <label class="field-label">Dage <span class="hint-inline">(ingen valgt = alle dage)</span></label>
-              <div class="chips">${["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"].map((n, i) =>
-                `<label class="chip"><input type="checkbox" class="b-wd" value="${i}" ${(d.weekdays || []).includes(i) ? "checked" : ""}> ${n}</label>`
-              ).join("")}</div>
-            </div>
-            <div class="field">
-              <label class="field-label">Afspil når</label>
-              <select class="b-presence input">${presenceOpts}</select>
-            </div>
-            <div class="field">
-              <label class="field-label">Højttalere / Grupper <span class="req">*</span></label>
-              <div class="speakers-list">${this._speakerCheckboxesHTML(d.speakers || [])}</div>
-            </div>
-            <div class="field">
-              <label class="field-label">Hændelser i rækkefølge <span class="req">*</span></label>
-              <div class="comp-list">${selectedRows || '<span class="hint">Ingen valgt endnu.</span>'}</div>
-              <div class="chips">${availableChips || '<span class="hint">Alle hændelser er valgt.</span>'}</div>
-              <span class="hint">Hver hændelses besked (eller en af dens varianter) indgår. Hændelser med ikke-opfyldte betingelser springes over.</span>
-            </div>
-            <div class="field">
-              <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
-              <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
-              <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
-              ${suggestHTML}
-              <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
-              ${previewBox}
-            </div>
-            <div class="field">
-              <label class="field-label">Volumen: <span>${Math.round((d.volume ?? 0.35) * 100)}%</span></label>
-              <input class="b-volume" type="range" min="0.05" max="1" step="0.05" value="${d.volume ?? 0.35}">
-            </div>
-            <div class="field">
-              <label><input class="b-enabled" type="checkbox" ${d.enabled ? "checked" : ""}> Aktiv (kører efter plan)</label>
-            </div>
-            <div class="field">
-              <label><input class="b-ai" type="checkbox" ${d.use_ai ? "checked" : ""}> 🤖 Omskriv med AI (valgfri – kræver en konversationsagent)</label>
-            </div>
+
+            <section class="bstep">
+              <h4 class="bstep-title"><span class="bstep-num">1</span> Hvornår</h4>
+              <div class="bgrid2">
+                <div class="field bfull">
+                  <label class="field-label">Navn <span class="req">*</span></label>
+                  <input class="b-name input" type="text" value="${this._esc(d.name)}" placeholder="f.eks. Morgenbriefing">
+                </div>
+                <div class="field">
+                  <label class="field-label">Tidspunkt</label>
+                  <div class="inline-pair">
+                    <select class="b-slot input">${slotOpts}</select>
+                    <input class="b-time input" type="time" value="${this._esc(d.time)}">
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label">Afspil når</label>
+                  <select class="b-presence input">${presenceOpts}</select>
+                </div>
+                <div class="field bfull">
+                  <label class="field-label">Dage <span class="hint-inline">(ingen valgt = alle dage)</span></label>
+                  <div class="chips">${dayChips}</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="bstep">
+              <h4 class="bstep-title"><span class="bstep-num">2</span> Hvad</h4>
+              <div class="field">
+                <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
+                <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
+                <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
+                ${suggestHTML}
+                <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
+                ${previewBox}
+              </div>
+              <div class="field">
+                <label class="field-label">Hændelser i rækkefølge</label>
+                <div class="comp-list">${selectedRows || '<span class="hint">Ingen valgt endnu.</span>'}</div>
+                <div class="chips">${availableChips || '<span class="hint">Alle hændelser er valgt.</span>'}</div>
+                <span class="hint">Hver hændelses besked (eller en af dens varianter) indgår. Hændelser med ikke-opfyldte betingelser springes over.</span>
+              </div>
+            </section>
+
+            <section class="bstep">
+              <h4 class="bstep-title"><span class="bstep-num">3</span> Hvor</h4>
+              <div class="field">
+                <label class="field-label">Højttalere / Grupper <span class="req">*</span></label>
+                <div class="speakers-list">${this._speakerCheckboxesHTML(d.speakers || [])}</div>
+              </div>
+              <div class="bgrid2">
+                <div class="field">
+                  <label class="field-label">Volumen: <span>${Math.round((d.volume ?? 0.35) * 100)}%</span></label>
+                  <input class="b-volume" type="range" min="0.05" max="1" step="0.05" value="${d.volume ?? 0.35}">
+                </div>
+                <div class="field">
+                  <label><input class="b-enabled" type="checkbox" ${d.enabled ? "checked" : ""}> Aktiv (kører efter plan)</label>
+                  <label><input class="b-ai" type="checkbox" ${d.use_ai ? "checked" : ""}> 🤖 Omskriv med AI (valgfri)</label>
+                </div>
+              </div>
+            </section>
+
           </div>
           <div class="form-footer">
             <button class="btn-secondary" id="preview-briefing">👁 Forhåndsvis</button>
@@ -1820,6 +1862,32 @@ class HouseVoicePanel extends HTMLElement {
                      background: rgba(20,184,166,0.06); border: 1px dashed rgba(20,184,166,0.35); }
       .preview-box p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
       @media (max-width: 600px) { .source-row { grid-template-columns: 1fr 1fr; } }
+
+      /* ── Briefing tab: cards and form steps ── */
+      .briefing-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; }
+      .bh-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--text); }
+      .briefing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+      .briefing-grid .briefing-card { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+      .bc-head { display: flex; align-items: center; gap: 12px; }
+      .bc-time { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 600; color: var(--accent); min-width: 72px; }
+      .bc-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .bc-title strong { font-size: 15px; color: var(--text); }
+      .bc-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .empty-state { text-align: center; padding: 48px 24px; color: var(--sub); }
+      .es-icon { font-size: 40px; margin-bottom: 8px; }
+      .empty-state p { margin: 4px 0 12px; }
+      .bstep { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--div); }
+      .bstep:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+      .bstep-title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--text); }
+      .bstep-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f1923;
+                   display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+      .bgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .bgrid2 .bfull { grid-column: 1 / -1; }
+      .inline-pair { display: flex; gap: 8px; }
+      @media (max-width: 600px) {
+        .bgrid2 { grid-template-columns: 1fr; }
+        .briefing-grid { grid-template-columns: 1fr; }
+      }
     `;
   }
 
