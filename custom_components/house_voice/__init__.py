@@ -1,4 +1,4 @@
-# VERSION = "3.16.0"
+# VERSION = "3.18.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -34,6 +34,8 @@ from .voice_engine import VoiceEngine
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
+
+from .event_meta import normalize_area, normalize_tags, normalize_variants  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
@@ -123,6 +125,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "priority":   call.data.get("priority", DEFAULT_PRIORITY),
                 "volume":     call.data.get("volume", DEFAULT_VOLUME),
                 "conditions": call.data.get("conditions", []),
+                "area":       normalize_area(call.data.get("area")),
+                "tags":       normalize_tags(call.data.get("tags", [])),
+                "variants":   normalize_variants(call.data.get("variants", [])),
             })
             _LOGGER.info("House Voice: event '%s' saved via service", event_id)
         except Exception as err:
@@ -170,6 +175,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("priority",  default=DEFAULT_PRIORITY): vol.In(list(PRIORITIES)),
             vol.Optional("volume",    default=DEFAULT_VOLUME):   vol.All(vol.Coerce(float), vol.Range(min=0.05, max=1.0)),
             vol.Optional("conditions", default=[]):              vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("area"):                                 vol.Any(cv.string, None),
+            vol.Optional("tags", default=[]):                     vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("variants", default=[]):                 vol.All(cv.ensure_list, [cv.string]),
         })
     )
     hass.services.async_register(

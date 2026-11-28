@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.16.0
+// Version: 3.18.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.16.0";
+    this._version       = "3.18.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -144,6 +144,8 @@ class HouseVoicePanel extends HTMLElement {
     this._notifTimer    = null;
     this._debounceTimer = null;    // for search debounce
     this._searchQuery   = "";
+    this._filterArea    = "";
+    this._filterTag     = "";
     this._loading       = false;
     this._lastRenderKey = null;  // for render memoization   // global loading state for WS calls
     this._errors        = {};      // { fieldName: 'error message' }
@@ -293,6 +295,9 @@ class HouseVoicePanel extends HTMLElement {
     const speakers  = [...root.querySelectorAll(".f-speaker:checked")].map(el => el.value);
 
     const conditions = [...root.querySelectorAll(".f-condition-cb:checked")].map(el => el.value);
+    const area = root.querySelector(".f-area")?.value || null;
+    const tags = (root.querySelector(".f-tags")?.value || "").split(",").map(t => t.trim()).filter(Boolean);
+    const variants = (root.querySelector(".f-variants")?.value || "").split("\n").map(t => t.trim()).filter(Boolean);
 
     // Validate and collect errors
     this._errors = {};
@@ -317,7 +322,7 @@ class HouseVoicePanel extends HTMLElement {
     try {
       await this._hass.callWS({
         type: "house_voice/save_event",
-        event_id: eventId, message, speakers, priority, volume, conditions,
+        event_id: eventId, message, speakers, priority, volume, conditions, area, tags, variants,
       });
       clearTimeout(timeout);
       await this._loadEvents();
@@ -435,13 +440,56 @@ class HouseVoicePanel extends HTMLElement {
   _onSearch(value) { this._searchQuery = value.toLowerCase(); this._render(); }
 
   _filteredEvents() {
-    if (!this._searchQuery) return this._events;
-    return Object.fromEntries(
-      Object.entries(this._events).filter(([id, ev]) =>
-        id.toLowerCase().includes(this._searchQuery) ||
-        (ev.message || "").toLowerCase().includes(this._searchQuery)
-      )
-    );
+    const q = this._searchQuery;
+    const matches = ([id, ev]) => {
+      if (this._filterArea && ev.area !== this._filterArea) return false;
+      if (this._filterTag && !(ev.tags || []).includes(this._filterTag)) return false;
+      if (!q) return true;
+      return id.toLowerCase().includes(q) ||
+        (ev.message || "").toLowerCase().includes(q) ||
+        (ev.tags || []).some(t => t.includes(q));
+    };
+    return Object.fromEntries(Object.entries(this._events).filter(matches));
+  }
+
+  _areaName(areaId) {
+    return this._hass?.areas?.[areaId]?.name || areaId;
+  }
+
+  _areaOptionsHTML(selected) {
+    const areas = this._hass?.areas || {};
+    const sorted = Object.values(areas).sort((a, b) => (a.name || "").localeCompare(b.name || "", "da"));
+    let html = `<option value="">— Ingen område —</option>`;
+    sorted.forEach(a => {
+      html += `<option value="${this._esc(a.area_id)}" ${a.area_id === selected ? "selected" : ""}>${this._esc(a.name)}</option>`;
+    });
+    if (selected && !areas[selected]) {
+      html += `<option value="${this._esc(selected)}" selected>${this._esc(selected)}</option>`;
+    }
+    return html;
+  }
+
+  _filterBarHTML() {
+    const events = Object.values(this._events);
+    const areaIds = [...new Set(events.map(e => e.area).filter(Boolean))].sort((a, b) => this._areaName(a).localeCompare(this._areaName(b), "da"));
+    const tags = [...new Set(events.flatMap(e => e.tags || []))].sort();
+    const areaOpts = areaIds.map(id => `<option value="${this._esc(id)}" ${this._filterArea === id ? "selected" : ""}>${this._esc(this._areaName(id))}</option>`).join("");
+    const tagOpts = tags.map(t => `<option value="${this._esc(t)}" ${this._filterTag === t ? "selected" : ""}>#${this._esc(t)}</option>`).join("");
+    return `
+      <select class="input" id="filter-area" title="Filtrér på område">
+        <option value="">Alle områder</option>${areaOpts}
+      </select>
+      <select class="input" id="filter-tag" title="Filtrér på tag">
+        <option value="">Alle tags</option>${tagOpts}
+      </select>`;
+  }
+
+  _metaBadgesHTML(ev) {
+    const area = ev.area ? `<span class="badge badge-area" title="Område">🏠 ${this._esc(this._areaName(ev.area))}</span>` : "";
+    const tags = (ev.tags || []).map(t => `<span class="badge badge-tag">#${this._esc(t)}</span>`).join("");
+    const n = (ev.variants || []).length;
+    const variants = n ? `<span class="badge badge-tag" title="Alternative beskeder">🎲 ${n + 1} varianter</span>` : "";
+    return area + tags + variants;
   }
 
   // ── Export / Import ────────────────────────────────────────────────────────
@@ -476,6 +524,8 @@ class HouseVoicePanel extends HTMLElement {
             event_id: id, message: ev.message,
             speakers: Array.isArray(ev.speakers) ? ev.speakers : [ev.speakers],
             priority: ev.priority || "normal", volume: ev.volume || 0.35,
+            area: ev.area || null, tags: Array.isArray(ev.tags) ? ev.tags : [],
+            variants: Array.isArray(ev.variants) ? ev.variants : [],
             conditions: ev.conditions || [],
           })
         );
@@ -581,6 +631,7 @@ class HouseVoicePanel extends HTMLElement {
               ${this._priorityLabel(ev.priority)}
             </span>
             ${condBadge}
+            ${this._metaBadgesHTML(ev)}
           </div>
           <div class="event-message">${this._esc(ev.message)}</div>
           <div class="event-meta">
@@ -891,6 +942,9 @@ class HouseVoicePanel extends HTMLElement {
     const vol     = ev.volume    !== undefined ? ev.volume : 0.35;
     const cond    = ev.conditions || [];
     const selSpk  = ev.speakers  || [];
+    const area    = ev.area      || "";
+    const tagsTxt = (ev.tags || []).join(", ");
+    const variantsTxt = (ev.variants || []).join("\n");
     const title   = isEdit ? `Rediger: ${eventId}` : "Nyt voice event";
 
     return `
@@ -912,6 +966,19 @@ class HouseVoicePanel extends HTMLElement {
               <input class="f-message input" type="text" value="${this._esc(msg)}"
                 placeholder="f.eks. Opvaskeren er færdig">
               ${this._errors.message ? `<span class="error-message">${this._esc(this._errors.message)}</span>` : ''}
+            </div>
+            <div class="field">
+              <label class="field-label">Alternative beskeder <span class="hint-inline">(valgfrit, én pr. linje)</span></label>
+              <textarea class="f-variants input" rows="3" placeholder="Tallerkenerne er klar&#10;Opvasken er færdig">${this._esc(variantsTxt)}</textarea>
+              <span class="hint">Eventet siger en tilfældig af beskederne, aldrig den samme to gange i træk.</span>
+            </div>
+            <div class="field">
+              <label class="field-label">Område <span class="hint-inline">(valgfrit)</span></label>
+              <select class="f-area input">${this._areaOptionsHTML(area)}</select>
+            </div>
+            <div class="field">
+              <label class="field-label">Tags <span class="hint-inline">(valgfrit, adskilt med komma)</span></label>
+              <input class="f-tags input" type="text" value="${this._esc(tagsTxt)}" placeholder="f.eks. morgen, sikkerhed">
             </div>
             <div class="field">
               <label class="field-label">Betingelser <span class="hint-inline">(valgfrit – alle skal være opfyldt)</span></label>
@@ -1061,8 +1128,9 @@ class HouseVoicePanel extends HTMLElement {
           ${isEvents ? `
             <div class="searchbar">
               <input class="search-input" id="search-input" type="search"
-                placeholder="🔍 Søg på event ID eller besked..."
+                placeholder="🔍 Søg på event ID, besked eller tag..."
                 value="${this._esc(this._searchQuery)}">
+              ${this._filterBarHTML()}
             </div>
           ` : ""}
 
@@ -1102,6 +1170,8 @@ class HouseVoicePanel extends HTMLElement {
     );
 
     root.getElementById("btn-add")?.addEventListener("click",       () => this._openAdd());
+    root.getElementById("filter-area")?.addEventListener("change", (e) => { this._filterArea = e.target.value; this._render(); });
+    root.getElementById("filter-tag")?.addEventListener("change", (e) => { this._filterTag = e.target.value; this._render(); });
     root.getElementById("btn-add-group")?.addEventListener("click", () => this._openAddGroup());
     root.getElementById("btn-refresh")?.addEventListener("click",   () => this._load());
     root.getElementById("btn-reload")?.addEventListener("click",    () => this._reload());

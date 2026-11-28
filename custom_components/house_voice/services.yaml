@@ -108,6 +108,24 @@ add_event:
       selector:
         text:
           multiple: true
+    area:
+      name: Area
+      description: Home Assistant area ID (optional). Used to filter events in the panel.
+      example: kokken
+      selector:
+        text:
+    tags:
+      name: Tags
+      description: Optional labels for filtering, e.g. morgen or sikkerhed.
+      selector:
+        text:
+          multiple: true
+    variants:
+      name: Variants
+      description: Alternative texts for the same event. One is picked at random each time, never the same twice in a row.
+      selector:
+        text:
+          multiple: true
 
 delete_event:
   name: Delete voice event

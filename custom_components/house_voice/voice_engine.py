@@ -1,4 +1,4 @@
-# VERSION = "3.16.0"
+# VERSION = "3.18.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -49,6 +49,7 @@ from .const import (
     SPAM_CLEANUP_AGE,
     HISTORY_MAX_ENTRIES,
 )
+from .event_meta import pick_variant
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
 
@@ -93,6 +94,7 @@ class VoiceEngine:
         self.entry   = entry
 
         self._last_spoken: dict[str, float] = {}
+        self._last_variant: dict[str, str] = {}
         self._history: deque[dict[str, Any]] = deque(maxlen=HISTORY_MAX_ENTRIES)
 
         # Async TTS queue – ensures announcements never overlap
@@ -246,6 +248,12 @@ class VoiceEngine:
             return
 
         self._last_spoken[event_id] = now
+
+        # Choose a message variant (randomised, never the same twice in a row)
+        variants = [v for v in event.get("variants", []) if isinstance(v, str) and v.strip()]
+        if variants:
+            message = pick_variant([message, *variants], self._last_variant.get(event_id))
+            self._last_variant[event_id] = message
 
         # Render message template
         message = self._render_template(message, event_id)

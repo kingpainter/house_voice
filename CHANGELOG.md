@@ -1,3 +1,28 @@
+## [3.18.0] - 2026-11-28
+
+### Added
+- Message variants: an event can have alternative texts (`variants`). One is picked at random on each play, and the same text is never picked twice in a row. The primary `message` is part of the pool.
+- Panel: textarea for alternative messages in the event form, and a `🎲 n varianter` badge on event cards
+- `variants` accepted by `house_voice.add_event` and `house_voice/save_event`
+- Tests for variant normalisation and the randomiser (`tests/components/house_voice/test_variants.py`)
+
+### Changed
+- Events without variants behave exactly as before
+- Version bumped to 3.18.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
+## [3.17.0] - 2026-11-28
+
+### Added
+- Events can be tagged with a Home Assistant area (`area`) and free-text `tags`
+- Panel: area and tag filters next to the search field; search now also matches tags
+- Area and tags fields in the event form, and in `house_voice.add_event` and `house_voice/save_event`
+- Area and tag badges on event cards
+- Tests for normalising area and tags (`tests/components/house_voice/test_event_meta.py`)
+
+### Changed
+- Existing events need no migration: missing `area` and `tags` are treated as empty
+- Version bumped to 3.17.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.16.0] - 2026-11-28
 
 ### Removed

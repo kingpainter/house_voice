@@ -35,6 +35,12 @@ Speak an ad-hoc message without a stored event. Supports Jinja2 templates.
 
 Create or update a voice event.
 
+Valgfri metadata til filtrering i panelet:
+
+- `area` (streng): Home Assistant område-ID. Tom værdi gemmes som ingen område.
+- `variants` (liste af strenge): alternative beskeder. Ved afspilning vælges en tilfældig, aldrig den samme to gange i træk. Den primære `message` er også med i puljen. Max 10.
+- `tags` (liste af strenge): frie labels, fx `morgen` eller `sikkerhed`. Gemmes med små bogstaver, dubletter fjernes, max 10 tags.
+
 | Field | Required | Type | Default | Description |
 |-------|----------|------|---------|-------------|
 | `event` | yes | string | — | Unique event ID |

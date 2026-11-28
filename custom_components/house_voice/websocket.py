@@ -1,4 +1,4 @@
-# VERSION = "3.16.0"
+# VERSION = "3.18.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -26,6 +26,7 @@ except ImportError:
     ServiceValidationError = HomeAssistantError
 
 from .const import DOMAIN, PRIORITIES
+from .event_meta import normalize_area, normalize_tags, normalize_variants
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -154,6 +155,9 @@ def ws_get_media_players(
     vol.Optional("priority",  default="normal"):   vol.In(PRIORITIES),
     vol.Optional("volume",    default=0.35):       vol.All(float, vol.Range(min=0.05, max=1.0)),
     vol.Optional("conditions", default=[]):        list,
+    vol.Optional("area"):                          vol.Any(str, None),
+    vol.Optional("tags", default=[]):              list,
+    vol.Optional("variants", default=[]):          list,
 })
 @websocket_api.async_response
 async def ws_save_event(
@@ -194,6 +198,9 @@ async def ws_save_event(
             "priority":   priority,
             "volume":     round(float(msg.get("volume", 0.35)), 2),
             "conditions": [c for c in msg.get("conditions", []) if isinstance(c, str)],
+            "area":       normalize_area(msg.get("area")),
+            "tags":       normalize_tags(msg.get("tags", [])),
+            "variants":   normalize_variants(msg.get("variants", [])),
         }
         await storage.add_event(event_id, event_data)
         _LOGGER.info("House Voice: saved event '%s'", event_id)

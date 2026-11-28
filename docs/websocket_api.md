@@ -74,6 +74,9 @@ Create or update a voice event.
 | `priority` | string | No | "normal" | One of: `info`, `normal`, `critical` |
 | `volume` | float | No | 0.35 | Range: 0.05–1.0 |
 | `conditions` | list | No | [] | Condition Library IDs (AND logic) |
+| `area` | string | No | null | Home Assistant area ID (from the area registry). Used for filtering in the panel |
+| `tags` | list | No | [] | Free-text labels. Stored lower-cased, max 10 tags of 32 characters |
+| `variants` | list | No | [] | Alternative message texts. One is picked at random each time the event plays, never the same twice in a row. Max 10 |
 
 ---
 
