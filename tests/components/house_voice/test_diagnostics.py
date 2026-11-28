@@ -27,8 +27,10 @@ async def test_diagnostics_returns_correct_fields(mock_hass, mock_storage, sampl
         sensor=sensor,
         execution_history=MagicMock(),)
 
-    with patch("custom_components.house_voice.diagnostics.dt_util") as mock_dt:
+    with patch("custom_components.house_voice.diagnostics.dt_util") as mock_dt, \
+         patch("custom_components.house_voice.voice_engine.dt_util") as mock_engine_dt:
         mock_dt.now.return_value = MagicMock(hour=14)  # Not quiet hours
+        mock_engine_dt.now.return_value = MagicMock(hour=14)
         result = await async_get_config_entry_diagnostics(mock_hass, entry)
 
     assert result["version"] == VERSION

@@ -1,3 +1,19 @@
+## [Unreleased]
+
+### Added
+- **Combined reader:** one reader in House Voice covers lock, door/window, temperature, humidity, CO₂, thermostats below target and upcoming calendar events. Integrations no longer need their own readers.
+- **Reader switches:** the Briefinger tab has a "⚙ Læsere" block with one on/off switch per reader type and "Brug integrationens vurdering". Stored in config entry options (`readers`, `use_verdict`).
+- **Calendar info:** `calendar.*` events starting within 12 hours are spoken as information (`info`). They are spoken after problems and never count as warnings.
+- **WebSocket commands:** `house_voice/get_reader_settings` and `house_voice/save_reader_settings`.
+
+### Changed
+- An integration's `hv_status` and `hv_text` take precedence over House Voice's own rules, unless "Brug integrationens vurdering" is off. `hv_status` is optional.
+- CO₂ thresholds: warning from 1000 ppm, alarm above 1500 ppm. Thresholds can be set per source.
+- Area suggestions count CO₂ and thermostats too.
+
+### Fixed
+- `test_diagnostics` pins the clock for both modules, so the quiet-hours check no longer depends on the time of day.
+
 ## [3.21.1] - 2026-11-28
 
 ### Changed

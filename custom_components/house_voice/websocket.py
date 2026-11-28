@@ -28,7 +28,7 @@ except ImportError:
 
 from .const import DOMAIN, PRIORITIES
 from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants
-from .briefing_sources import suggest_areas
+from .briefing_sources import READER_TYPES, read_reader_settings, suggest_areas, validate_reader_settings
 from .briefing_meta import normalize_briefing
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,6 +54,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_run_briefing)
     websocket_api.async_register_command(hass, ws_preview_briefing)
     websocket_api.async_register_command(hass, ws_suggest_sources)
+    websocket_api.async_register_command(hass, ws_get_reader_settings)
+    websocket_api.async_register_command(hass, ws_save_reader_settings)
     websocket_api.async_register_command(hass, ws_get_habit_suggestions)
     websocket_api.async_register_command(hass, ws_dismiss_habit)
     websocket_api.async_register_command(hass, ws_acknowledge)
@@ -835,6 +837,48 @@ async def ws_preview_briefing(
 
     text = engine.compose_briefing(briefing, preview=True)
     connection.send_result(msg["id"], {"text": text, "empty": not text})
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_reader_settings"})
+@callback
+def ws_get_reader_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return which reader types are on, and whether integration verdicts are used."""
+    entry = _get_entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not ready")
+        return
+    connection.send_result(msg["id"], {
+        "settings": read_reader_settings(entry.options.get("readers")),
+        "types": list(READER_TYPES),
+    })
+
+
+@websocket_api.websocket_command({
+    "type":                       f"{DOMAIN}/save_reader_settings",
+    vol.Required("settings"):     dict,
+})
+@websocket_api.async_response
+async def ws_save_reader_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Save which reader types are on. Stored in the config entry options."""
+    entry = _get_entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not ready")
+        return
+    try:
+        settings = validate_reader_settings(msg["settings"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_input", str(err))
+        return
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "readers": settings})
+    connection.send_result(msg["id"], {"settings": settings})
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/suggest_sources"})

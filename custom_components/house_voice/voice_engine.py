@@ -33,7 +33,7 @@ except ImportError:
             self.translation_domain = translation_domain
             self._extra_kwargs = kwargs
 from homeassistant.helpers.template import Template, TemplateError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
@@ -53,7 +53,7 @@ from .const import (
     HISTORY_MAX_ENTRIES,
 )
 from .briefing_meta import build_ai_prompt, join_parts, presence_allows
-from .briefing_sources import build_facts, compose
+from .briefing_sources import SNAPSHOT_ATTRIBUTES, build_facts, compose, read_reader_settings
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
@@ -500,6 +500,7 @@ class VoiceEngine:
         """Snapshot every HA state with its area and labels, for briefing sources."""
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
         snapshots: list[dict[str, Any]] = []
         for state in self.hass.states.async_all():
             entry = ent_reg.async_get(state.entity_id)
@@ -507,6 +508,7 @@ class VoiceEngine:
             if not area_id and entry and entry.device_id:
                 device = dev_reg.async_get(entry.device_id)
                 area_id = device.area_id if device else None
+            area = area_reg.async_get_area(area_id) if area_id else None
             snapshots.append({
                 "entity_id": state.entity_id,
                 "name": state.attributes.get("friendly_name") or state.entity_id,
@@ -514,7 +516,9 @@ class VoiceEngine:
                 "unit": state.attributes.get("unit_of_measurement"),
                 "device_class": state.attributes.get("device_class"),
                 "area": area_id,
+                "area_name": area.name if area else None,
                 "tags": list(entry.labels) if entry else [],
+                "attrs": {k: state.attributes[k] for k in SNAPSHOT_ATTRIBUTES if k in state.attributes},
             })
         return snapshots
 
@@ -545,8 +549,13 @@ class VoiceEngine:
         sources = briefing.get("sources") or []
         if sources:
             entities = self.entity_snapshots()
+            settings = read_reader_settings(self.entry.options.get("readers") if self.entry else None)
+            now = dt_util.now().replace(tzinfo=None)  # local time, matches calendar attributes
             for source in sources:
-                facts = build_facts([source], entities)
+                facts = build_facts(
+                    [source], entities,
+                    readers=settings["enabled"], use_verdict=settings["use_verdict"], now=now,
+                )
                 if facts:  # a source that matches nothing says nothing
                     parts.append(compose(facts, source.get("mode", "exceptions")))
         return join_parts(parts)

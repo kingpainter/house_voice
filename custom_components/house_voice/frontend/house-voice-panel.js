@@ -127,6 +127,19 @@ const SUGGEST_LABEL = {
   door: "døre/vinduer",
   temperature: "temperatur",
   humidity: "fugtighed",
+  co2: "CO₂",
+  climate: "termostater",
+};
+
+// Reader types House Voice can read from HA states, with the label shown in the panel.
+const READER_LABEL = {
+  lock: "Låse",
+  door: "Døre og vinduer",
+  temperature: "Temperatur",
+  humidity: "Luftfugtighed",
+  co2: "CO₂",
+  climate: "Termostater under mål",
+  calendar: "Kalender (kommende)",
 };
 
 class HouseVoicePanel extends HTMLElement {
@@ -905,7 +918,8 @@ class HouseVoicePanel extends HTMLElement {
         </div>
         ${entries.length ? `<button class="btn-primary" id="btn-new-briefing">＋ Ny briefing</button>` : ""}
       </div>
-      ${body}`;
+      ${body}
+      ${this._readersHTML()}`;
   }
 
   _briefingFormHTML() {
@@ -1059,7 +1073,40 @@ class HouseVoicePanel extends HTMLElement {
     } catch (e) {
       this._notify(`Fejl ved indlæsning af briefinger: ${e.message || e}`, "error");
     }
+    try {
+      this._readers = await this._hass.callWS({ type: "house_voice/get_reader_settings" });
+    } catch (e) {
+      this._readers = null;  // the reader block is hidden, the rest still works
+    }
     this._render();
+  }
+
+  // Block on the Briefinger tab: which reader types House Voice uses.
+  _readersHTML() {
+    const r = this._readers;
+    if (!r?.settings) return "";
+    const rows = Object.entries(READER_LABEL).map(([key, label]) => `
+      <label class="reader-row"><input type="checkbox" data-rtype="${key}" ${r.settings.enabled[key] ? "checked" : ""}> ${label}</label>`).join("");
+    return `
+      <details class="readers" ${this._readersOpen ? "open" : ""}>
+        <summary>⚙ Læsere</summary>
+        <p class="hint">Hvad House Voice selv læser op fra Home Assistant. Slå en type fra for at tie den.</p>
+        <div class="reader-grid">${rows}</div>
+        <label class="reader-row reader-verdict"><input type="checkbox" id="r-verdict" ${r.settings.use_verdict ? "checked" : ""}> Brug integrationens vurdering (hv_status og hv_text) når den findes</label>
+      </details>`;
+  }
+
+  async _saveReaders() {
+    const enabled = {};
+    this.shadowRoot.querySelectorAll("[data-rtype]").forEach(el => { enabled[el.dataset.rtype] = el.checked; });
+    const use_verdict = this.shadowRoot.getElementById("r-verdict")?.checked ?? true;
+    try {
+      const res = await this._hass.callWS({ type: "house_voice/save_reader_settings", settings: { enabled, use_verdict } });
+      this._readers = { ...this._readers, settings: res.settings };
+      this._notify("Læsere gemt");
+    } catch (e) {
+      this._notify(`Kunne ikke gemme læsere: ${e.message || e}`, "error");
+    }
   }
 
   // Entities the user can pick from: friendly name in the list, entity_id as value.
@@ -1664,6 +1711,11 @@ class HouseVoicePanel extends HTMLElement {
       })
     );
 
+    root.querySelectorAll("[data-rtype], #r-verdict").forEach(el =>
+      el.addEventListener("change", () => this._saveReaders())
+    );
+    root.querySelector(".readers")?.addEventListener("toggle", e => { this._readersOpen = e.target.open; });
+
     root.getElementById("btn-add")?.addEventListener("click",       () => this._openAdd());
     root.getElementById("btn-new-briefing")?.addEventListener("click", () => this._openBriefing(null));
     root.querySelectorAll("[data-bedit]").forEach(el => el.addEventListener("click", () => this._openBriefing(el.dataset.bedit)));
@@ -1924,6 +1976,11 @@ class HouseVoicePanel extends HTMLElement {
       .bstep-title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--text); }
       .bstep-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f1923;
                    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+      .readers { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #e5e7eb); }
+      .readers summary { cursor: pointer; font-weight: 600; }
+      .reader-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 10px 0; }
+      .reader-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+      .reader-verdict { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--divider-color, #e5e7eb); }
       .bgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       .src-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
       .bgrid2 .bfull { grid-column: 1 / -1; }

@@ -238,3 +238,130 @@ def test_suggestions_count_temperature_and_humidity():
     [area] = suggest_areas(entities)
     assert area["counts"] == {"temperature": 1, "humidity": 1}
     assert area["issues"] == 0
+
+
+# ── Combined reader: CO₂, climate, calendar, verdict and switches ───────────
+
+from datetime import datetime  # noqa: E402
+
+from custom_components.house_voice.briefing_sources import (  # noqa: E402
+    read_reader_settings,
+    validate_reader_settings,
+)
+
+NOW = datetime(2026, 11, 28, 14, 0)
+
+
+def test_co2_warns_then_alarms():
+    warn = read_entity(_ent("sensor.co2", "1200", device_class="carbon_dioxide", unit="ppm", area_name="Køkken"))
+    assert warn["status"] == "warn"
+    assert warn["issue_text"] == "Luften i køkken er dårlig, 1200 ppm CO₂"
+    alarm = read_entity(_ent("sensor.co2", "1700", device_class="carbon_dioxide", unit="ppm", area_name="Køkken"))
+    assert alarm["status"] == "alarm"
+    ok = read_entity(_ent("sensor.co2", "600", device_class="carbon_dioxide", unit="ppm", area_name="Køkken"))
+    assert ok["status"] == "ok"
+
+
+def test_co2_limits_can_be_overridden_per_source():
+    fact = read_entity(_ent("sensor.co2", "900", device_class="carbon_dioxide", unit="ppm"), {"warn": 800})
+    assert fact["status"] == "warn"
+
+
+def test_climate_warns_when_well_below_target():
+    entity = _ent("climate.stue", "heat", name="Stue", area_name="Stue",
+                  attrs={"current_temperature": 19, "temperature": 21})
+    fact = read_entity(entity)
+    assert fact["status"] == "warn"
+    assert fact["issue_text"] == "stue er 2 grader under mål"
+
+
+def test_climate_alarms_at_four_degrees():
+    entity = _ent("climate.stue", "heat", name="Stue", area_name="Stue",
+                  attrs={"current_temperature": 17, "temperature": 21})
+    assert read_entity(entity)["status"] == "alarm"
+
+
+def test_climate_is_silent_when_heating_is_off_or_target_is_met():
+    off = _ent("climate.stue", "off", attrs={"current_temperature": 15, "temperature": 21})
+    assert read_entity(off) is None
+    met = _ent("climate.stue", "heat", attrs={"current_temperature": 21, "temperature": 21})
+    assert read_entity(met)["status"] == "ok"
+
+
+def test_calendar_event_inside_window_is_info():
+    entity = _ent("calendar.familie", "on", attrs={"message": "Tandlæge", "start_time": "2026-11-28 15:30:00",
+                                                  "end_time": "2026-11-28 16:00:00", "all_day": False})
+    fact = read_entity(entity, now=NOW)
+    assert fact["status"] == "info"
+    assert fact["issue_text"] == "Tandlæge kl. 15:30"
+
+
+def test_calendar_event_outside_window_or_past_is_silent():
+    later = _ent("calendar.a", "off", attrs={"message": "Møde", "start_time": "2026-11-30 09:00:00"})
+    assert read_entity(later, now=NOW) is None
+    past = _ent("calendar.a", "off", attrs={"message": "Møde", "start_time": "2026-11-28 08:00:00",
+                                           "end_time": "2026-11-28 09:00:00"})
+    assert read_entity(past, now=NOW) is None
+
+
+def test_all_day_calendar_event_reads_as_today():
+    entity = _ent("calendar.a", "on", attrs={"message": "Fødselsdag", "start_time": "2026-11-28 00:00:00",
+                                            "end_time": "2026-11-29 00:00:00", "all_day": True})
+    assert read_entity(entity, now=NOW)["issue_text"] == "Fødselsdag i dag"
+
+
+def test_integration_verdict_wins_over_own_rule():
+    entity = _ent("sensor.co2", "600", device_class="carbon_dioxide", unit="ppm",
+                  hv_status="alarm", hv_text="Vinduet er åbent og luften er ren nu")
+    fact = read_entity(entity)
+    assert fact["status"] == "alarm"
+    assert fact["issue_text"] == "Vinduet er åbent og luften er ren nu"
+
+
+def test_verdict_can_be_switched_off():
+    entity = _ent("sensor.co2", "1700", device_class="carbon_dioxide", unit="ppm", hv_status="ok")
+    assert read_entity(entity, use_verdict=False)["status"] == "alarm"
+
+
+def test_disabled_reader_type_is_silent_even_with_verdict():
+    entity = _ent("sensor.co2", "1700", device_class="carbon_dioxide", unit="ppm", hv_status="alarm", hv_text="x")
+    assert read_entity(entity, readers={"co2": False}) is None
+
+
+def test_build_facts_passes_settings_through():
+    entities = [_ent("sensor.co2", "1700", area="stue", device_class="carbon_dioxide", unit="ppm", name="CO₂")]
+    sources = [{"kind": "area", "value": "stue"}]
+    assert len(build_facts(sources, entities)) == 1
+    assert build_facts(sources, entities, readers={"co2": False}) == []
+
+
+def test_info_comes_after_problems_in_speech():
+    facts = [
+        read_entity(_ent("calendar.a", "on", attrs={"message": "Tandlæge", "start_time": "2026-11-28 15:30:00"}), now=NOW),
+        read_entity(_ent("lock.hoved", "unlocked", name="Hoveddøren")),
+    ]
+    assert compose(facts, "exceptions") == "Hoveddøren er ulåst. Tandlæge kl. 15:30."
+
+
+def test_reader_settings_default_all_on():
+    settings = read_reader_settings(None)
+    assert all(settings["enabled"].values()) and settings["use_verdict"] is True
+
+
+def test_reader_settings_reject_unknown_type_and_bad_values():
+    with pytest.raises(ValueError):
+        validate_reader_settings({"enabled": {"weather": True}})
+    with pytest.raises(ValueError):
+        validate_reader_settings({"enabled": {"co2": "yes"}})
+    with pytest.raises(ValueError):
+        validate_reader_settings({"use_verdict": 1})
+
+
+def test_reader_settings_tolerant_fallback():
+    assert read_reader_settings({"enabled": {"weather": True}})["enabled"]["co2"] is True
+    assert read_reader_settings("garbage")["use_verdict"] is True
+
+
+def test_threshold_warn_cannot_exceed_alarm():
+    with pytest.raises(ValueError):
+        normalize_source({"kind": "tag", "value": "x", "thresholds": {"warn": 2000, "alarm": 1000}})
