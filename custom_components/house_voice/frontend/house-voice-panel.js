@@ -465,6 +465,12 @@ class HouseVoicePanel extends HTMLElement {
     return this._hass?.areas?.[areaId]?.name || areaId;
   }
 
+  _firstAreaId() {
+    const areas = Object.values(this._hass?.areas || {})
+      .sort((a, b) => (a.name || "").localeCompare(b.name || "", "da"));
+    return areas[0]?.area_id || "";
+  }
+
   _areaOptionsHTML(selected) {
     const areas = this._hass?.areas || {};
     const sorted = Object.values(areas).sort((a, b) => (a.name || "").localeCompare(b.name || "", "da"));
@@ -896,6 +902,30 @@ class HouseVoicePanel extends HTMLElement {
         </span>
       </div>`).join("");
     const availableChips = available.map(id => `<button type="button" class="chip" data-badd="${this._esc(id)}">＋ ${this._esc(id)}</button>`).join("");
+    const kindOpts = [["area", "Område"], ["tag", "Tag"], ["domain", "Type"], ["entity", "Enkelt enhed"]];
+    const domainChoices = ["lock", "binary_sensor", "sensor"];
+    const sourceRows = (d.sources || []).map((src, i) => {
+      const kindSel = `<select class="s-kind input" data-sidx="${i}">${kindOpts.map(([v, l]) =>
+        `<option value="${v}" ${src.kind === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+      let valueField;
+      if (src.kind === "area") {
+        valueField = `<select class="s-value input">${this._areaOptionsHTML(src.value)}</select>`;
+      } else if (src.kind === "domain") {
+        valueField = `<select class="s-value input">${domainChoices.map(v =>
+          `<option value="${v}" ${src.value === v ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+      } else {
+        const hint = src.kind === "tag" ? "f.eks. låse" : "f.eks. lock.hoved";
+        valueField = `<input class="s-value input" type="text" value="${this._esc(src.value || "")}" placeholder="${hint}">`;
+      }
+      const modeSel = `<select class="s-mode input">
+        <option value="exceptions" ${src.mode !== "full" ? "selected" : ""}>Kun afvigelser</option>
+        <option value="full" ${src.mode === "full" ? "selected" : ""}>Alt</option></select>`;
+      return `<div class="source-row">${kindSel}${valueField}${modeSel}
+        <button type="button" class="btn-small" data-sremove="${i}" title="Fjern kilde">✕</button></div>`;
+    }).join("");
+    const previewBox = d.preview
+      ? `<div class="preview-box"><span class="hint">Sådan lyder den nu</span><p>${this._esc(d.preview)}</p></div>`
+      : "";
     const slotOpts = [["morning", "🌅 Morgen"], ["midday", "☀️ Middag"], ["evening", "🌙 Aften"]]
       .map(([v, l]) => `<option value="${v}" ${d.slot === v ? "selected" : ""}>${l}</option>`).join("");
     const presenceOpts = [["always", "altid (på klokkeslættet)"], ["anyone_home", "når nogen er hjemme"], ["nobody_home", "når ingen er hjemme"]]
@@ -938,6 +968,13 @@ class HouseVoicePanel extends HTMLElement {
               <span class="hint">Hver hændelses besked (eller en af dens varianter) indgår. Hændelser med ikke-opfyldte betingelser springes over.</span>
             </div>
             <div class="field">
+              <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
+              <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
+              <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
+              <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
+              ${previewBox}
+            </div>
+            <div class="field">
               <label class="field-label">Volumen: <span>${Math.round((d.volume ?? 0.35) * 100)}%</span></label>
               <input class="b-volume" type="range" min="0.05" max="1" step="0.05" value="${d.volume ?? 0.35}">
             </div>
@@ -949,6 +986,7 @@ class HouseVoicePanel extends HTMLElement {
             </div>
           </div>
           <div class="form-footer">
+            <button class="btn-secondary" id="preview-briefing">👁 Forhåndsvis</button>
             <button class="btn-secondary" id="cancel-briefing">Annuller</button>
             <button class="btn-primary" id="save-briefing">Gem briefing</button>
           </div>
@@ -985,6 +1023,8 @@ class HouseVoicePanel extends HTMLElement {
       enabled:     b.enabled !== false,
       weekdays:    [...(b.weekdays || [])],
       use_ai:      !!b.use_ai,
+      sources:     (b.sources || []).map(src => ({ ...src })),
+      preview:     "",
     };
     this._render();
   }
@@ -1008,6 +1048,12 @@ class HouseVoicePanel extends HTMLElement {
     d.speakers = [...root.querySelectorAll(".briefing-form .f-speaker:checked")].map(el => el.value);
     d.weekdays = [...root.querySelectorAll(".briefing-form .b-wd:checked")].map(el => Number(el.value));
     d.use_ai   = q(".b-ai")?.checked ?? d.use_ai;
+    d.sources  = [...root.querySelectorAll(".briefing-form .source-row")].map((row, i) => ({
+      kind:       row.querySelector(".s-kind")?.value ?? "area",
+      value:      (row.querySelector(".s-value")?.value ?? "").trim(),
+      mode:       row.querySelector(".s-mode")?.value ?? "exceptions",
+      thresholds: (d.sources?.[i]?.thresholds) || {},
+    }));
   }
 
   _bMove(i, dir) {
@@ -1024,7 +1070,7 @@ class HouseVoicePanel extends HTMLElement {
     const d = this._bDraft;
     if (!d.name.trim()) return this._notify("Navn mangler.", "error");
     if (!d.speakers.length) return this._notify("Vælg mindst én højttaler eller gruppe.", "error");
-    if (!d.components.length) return this._notify("Vælg mindst én hændelse.", "error");
+    if (!d.components.length && !d.sources.length) return this._notify("Vælg mindst én hændelse eller kilde.", "error");
 
     let id = d.briefing_id;
     if (d.isNew) {
@@ -1035,7 +1081,7 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callWS({
         type: "house_voice/save_briefing",
         briefing_id: id, name: d.name.trim(), slot: d.slot, time: d.time, presence: d.presence,
-        speakers: d.speakers, components: d.components, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays, use_ai: d.use_ai,
+        speakers: d.speakers, components: d.components, sources: d.sources, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays, use_ai: d.use_ai,
       });
       this._bDraft = null;
       await this._loadBriefings();
@@ -1044,6 +1090,26 @@ class HouseVoicePanel extends HTMLElement {
       this._notify(`Fejl: ${e.message || e}`, "error");
       this._render();
     }
+  }
+
+  async _previewBriefing() {
+    this._readBriefingDOM();
+    const d = this._bDraft;
+    if (!d.components.length && !d.sources.length) {
+      return this._notify("Tilføj mindst en hændelse eller kilde først.", "error");
+    }
+    try {
+      const res = await this._hass.callWS({
+        type: "house_voice/preview_briefing",
+        name: d.name.trim() || "Forhåndsvisning", slot: d.slot, time: d.time, presence: d.presence,
+        components: d.components, sources: d.sources, weekdays: d.weekdays, volume: d.volume,
+      });
+      d.preview = res.text || "Ingen besked lige nu. Enten er alt i orden, eller betingelserne er ikke opfyldt.";
+    } catch (e) {
+      d.preview = "";
+      this._notify(`Forhåndsvisning fejlede: ${e.message || e}`, "error");
+    }
+    this._render();
   }
 
   async _runBriefing(id) {
@@ -1514,6 +1580,23 @@ class HouseVoicePanel extends HTMLElement {
     root.getElementById("close-briefing")?.addEventListener("click", () => this._closeBriefing());
     root.getElementById("cancel-briefing")?.addEventListener("click", () => this._closeBriefing());
     root.getElementById("save-briefing")?.addEventListener("click", () => this._saveBriefing());
+    root.getElementById("preview-briefing")?.addEventListener("click", () => this._previewBriefing());
+    root.getElementById("add-source")?.addEventListener("click", () => {
+      this._readBriefingDOM();
+      this._bDraft.sources.push({ kind: "area", value: this._firstAreaId(), mode: "exceptions", thresholds: {} });
+      this._render();
+    });
+    root.querySelectorAll("[data-sremove]").forEach(el => el.addEventListener("click", () => {
+      this._readBriefingDOM(); this._bDraft.sources.splice(Number(el.dataset.sremove), 1); this._render();
+    }));
+    root.querySelectorAll(".briefing-form .s-kind").forEach(el => el.addEventListener("change", () => {
+      this._readBriefingDOM();
+      const src = this._bDraft.sources[Number(el.dataset.sidx)];
+      if (src) {
+        src.value = src.kind === "area" ? this._firstAreaId() : (src.kind === "domain" ? "lock" : "");
+      }
+      this._render();
+    }));
     root.querySelectorAll("[data-badd]").forEach(el => el.addEventListener("click", () => {
       this._readBriefingDOM(); this._bDraft.components.push(el.dataset.badd); this._render();
     }));
@@ -1713,6 +1796,16 @@ class HouseVoicePanel extends HTMLElement {
       .comp-btns button:disabled { opacity: .3; cursor: default; }
       .form-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px;
                      border-top: 1px solid var(--div); }
+
+      /* ── Smart sources and preview ── */
+      .source-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+      .source-row { display: grid; grid-template-columns: 140px 1fr 150px 34px; gap: 6px; align-items: center; }
+      .source-row select, .source-row input { min-width: 0; }
+      .source-row .btn-small { padding: 6px 0; }
+      .preview-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+                     background: rgba(20,184,166,0.06); border: 1px dashed rgba(20,184,166,0.35); }
+      .preview-box p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+      @media (max-width: 600px) { .source-row { grid-template-columns: 1fr 1fr; } }
     `;
   }
 
