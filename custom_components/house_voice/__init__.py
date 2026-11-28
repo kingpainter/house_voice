@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -29,7 +29,7 @@ from .const import (
 )
 from .groups import HouseVoiceGroups
 from .panel import async_register_panel, async_unregister_panel
-from .storage import HouseVoiceBriefings, HouseVoiceConditions, HouseVoiceStorage, HouseVoiceExecutionHistory
+from .storage import HouseVoiceBriefings, HouseVoiceConditions, HouseVoiceHabits, HouseVoiceStorage, HouseVoiceExecutionHistory
 from .voice_engine import VoiceEngine
 from .websocket import async_register_websocket_commands
 
@@ -61,6 +61,7 @@ class HouseVoiceRuntimeData:
     sensor: Any | None = None
     panel_registered: bool = False
     briefings: Any | None = None
+    habits: Any | None = None
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -70,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     groups      = HouseVoiceGroups(hass)
     conditions  = HouseVoiceConditions(hass)
     briefings   = HouseVoiceBriefings(hass)
+    habits      = HouseVoiceHabits(hass)
     execution_history = HouseVoiceExecutionHistory(hass)  # Sprint 6
 
     try:
@@ -77,13 +79,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await groups.async_load()
         await conditions.async_load()
         await briefings.async_load()
+        await habits.async_load()
         await execution_history.async_load()  # Sprint 6
     except Exception as err:
         raise ConfigEntryNotReady(
             f"House Voice: failed to load storage: {err}"
         ) from err
 
-    engine = VoiceEngine(hass, storage, groups, entry, briefings=briefings)
+    engine = VoiceEngine(hass, storage, groups, entry, briefings=briefings, habits=habits)
     engine.start()
 
     entry.runtime_data = HouseVoiceRuntimeData(
@@ -93,6 +96,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         execution_history=execution_history,  # Sprint 6
         engine=engine,
         briefings=briefings,
+        habits=habits,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

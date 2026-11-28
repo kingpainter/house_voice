@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -33,6 +33,7 @@ except ImportError:
             self.translation_domain = translation_domain
             self._extra_kwargs = kwargs
 from homeassistant.helpers.template import Template, TemplateError
+from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
@@ -90,10 +91,13 @@ class VoiceEngine:
         groups: Any,
         entry: ConfigEntry,
         briefings: Any = None,
+        habits: Any = None,
     ) -> None:
         self.hass    = hass
         self.briefings = briefings
         self._unsub_briefings: Any = None
+        self.habits = habits
+        self._unsub_presence: Any = None
         self.storage = storage
         self.groups  = groups
         self.entry   = entry
@@ -115,12 +119,17 @@ class VoiceEngine:
         self._queue_task = self.hass.loop.create_task(self._queue_worker())
         if self.briefings is not None:
             self._unsub_briefings = async_track_time_change(self.hass, self._briefing_tick, second=0)
+        if self.habits is not None:
+            self._unsub_presence = self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_state_changed)
 
     async def stop(self) -> None:
         """Stop the background queue worker gracefully."""
         if self._unsub_briefings is not None:
             self._unsub_briefings()
             self._unsub_briefings = None
+        if self._unsub_presence is not None:
+            self._unsub_presence()
+            self._unsub_presence = None
         if self._queue_task and not self._queue_task.done():
             self._queue_task.cancel()
             try:
@@ -434,6 +443,8 @@ class VoiceEngine:
         for briefing_id, briefing in list(self.briefings.data.items()):
             if not briefing.get("enabled", True) or briefing.get("time") != hhmm:
                 continue
+            if briefing.get("weekdays") and local_now.weekday() not in briefing["weekdays"]:
+                continue
             if briefing.get("last_run") == today:
                 continue
             try:
@@ -494,6 +505,28 @@ class VoiceEngine:
                 self._last_variant[event_id] = message
             parts.append(self._render_template(message, event_id))
         return join_parts(parts)
+
+    async def _on_state_changed(self, event: Any) -> None:
+        """Record arrivals and departures of person entities for the habit model."""
+        entity_id: str = event.data.get("entity_id", "")
+        if not entity_id.startswith("person."):
+            return
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        if old_state is None or new_state is None or old_state.state == new_state.state:
+            return
+        if {old_state.state, new_state.state} & {"unknown", "unavailable"}:
+            return  # restarts and unavailable sensors are not real movements
+        if new_state.state == "home":
+            kind = "arrive"
+        elif old_state.state == "home":
+            kind = "depart"
+        else:
+            return  # moves between zones other than home are not tracked
+        if self.habits is None:
+            return
+        now = dt_util.now()
+        await self.habits.record(entity_id, kind, now.date(), now.weekday(), now.hour)
 
     @staticmethod
     def _build_speaker_str(speakers: list[str]) -> str:

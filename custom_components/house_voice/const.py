@@ -1,9 +1,9 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "3.19.0"
+VERSION = "3.20.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -11,6 +11,7 @@ STORAGE_VERSION         = 1
 STORAGE_GROUPS_KEY      = "house_voice_groups"
 STORAGE_CONDITIONS_KEY  = "house_voice_conditions"
 STORAGE_BRIEFINGS_KEY   = "house_voice_briefings"
+STORAGE_HABITS_KEY      = "house_voice_habits"
 
 # Services
 SERVICE_SAY       = "say"

@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 """Helpers for briefings: time-of-day slots, presence rules and validation."""
 
 from __future__ import annotations
@@ -51,6 +51,13 @@ def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
     if len(components) > MAX_COMPONENTS:
         raise ValueError(f"a briefing can contain at most {MAX_COMPONENTS} events")
 
+    weekdays_raw = data.get("weekdays", []) or []
+    if not isinstance(weekdays_raw, list) or any(
+        isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= 6 for d in weekdays_raw
+    ):
+        raise ValueError("weekdays must be numbers 0-6 (0 = Monday)")
+    weekdays = sorted(set(weekdays_raw))
+
     volume = min(1.0, max(0.05, float(data.get("volume", 0.35))))
 
     return {
@@ -62,6 +69,7 @@ def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
         "components": components,
         "volume":     round(volume, 2),
         "enabled":    bool(data.get("enabled", True)),
+        "weekdays":   weekdays,
     }
 
 

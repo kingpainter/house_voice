@@ -1,3 +1,16 @@
+## [3.20.0] - 2026-11-28
+
+### Added
+- Presence and habits: arrivals and departures of `person.*` entities are counted per person, weekday and hour. Counts are stored locally in Home Assistant storage.
+- Habit suggestions at the top of the Briefinger tab, shown only when a pattern has enough evidence (at least 3 days and 60 % of the eligible weekdays). Each suggestion can be turned into a briefing draft ("＋ Opret briefing") or dismissed ("Ignorer"). Nothing is created automatically.
+- Briefings can run on chosen weekdays (`weekdays`, 0 = Monday, empty = every day). The panel shows the current home presence.
+- WebSocket commands `house_voice/get_habit_suggestions` and `house_voice/dismiss_habit`
+- Tests for habit counting, thresholds and weekday handling (`test_habits.py`)
+
+### Changed
+- `save_briefing` accepts `weekdays`; scheduled runs respect them
+- Version bumped to 3.20.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.19.0] - 2026-11-28
 
 ### Added

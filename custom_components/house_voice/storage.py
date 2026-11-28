@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
@@ -46,7 +46,8 @@ class HouseVoiceStorage:
         return self.data.get(event_id)
 
 
-from .const import STORAGE_BRIEFINGS_KEY  # noqa: E402
+from .const import STORAGE_BRIEFINGS_KEY, STORAGE_HABITS_KEY  # noqa: E402
+from .habits import new_data, record_hit, suggest  # noqa: E402
 
 
 class HouseVoiceConditions:
@@ -137,6 +138,41 @@ class HouseVoiceBriefings:
         if briefing_id in self.data:
             self.data[briefing_id]["last_run"] = date_iso
             await self.async_save()
+
+
+class HouseVoiceHabits:
+    """Storage wrapper for learned arrival and departure habits (house_voice_habits)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.store: Store = Store(hass, STORAGE_VERSION, STORAGE_HABITS_KEY)
+        self.data: dict[str, Any] = new_data()
+
+    async def async_load(self) -> dict[str, Any]:
+        """Load habit data from disk. Starts empty when nothing is stored."""
+        raw = await self.store.async_load()
+        self.data = raw if isinstance(raw, dict) and "hits" in raw else new_data()
+        return self.data
+
+    async def async_save(self) -> None:
+        """Persist habit data to disk."""
+        await self.store.async_save(self.data)
+
+    async def record(self, person: str, kind: str, day: date, weekday: int, hour: int) -> None:
+        """Record an arrival or departure, saving only when something new was counted."""
+        if record_hit(self.data, person, kind, day, weekday, hour):
+            await self.async_save()
+
+    async def dismiss(self, key: str) -> None:
+        """Hide a suggestion permanently."""
+        dismissed = self.data.setdefault("dismissed", [])
+        if key not in dismissed:
+            dismissed.append(key)
+            await self.async_save()
+
+    def suggestions(self, today: date) -> list[dict[str, Any]]:
+        """Return habit suggestions for the given day."""
+        return suggest(self.data, today)
 
 
 class HouseVoiceExecutionHistory:

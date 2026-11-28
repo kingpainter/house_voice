@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 """Helpers for event metadata: Home Assistant area and free-text tags."""
 
 from __future__ import annotations

@@ -68,3 +68,17 @@ def test_presence_rules():
 def test_join_parts_skips_empty_and_trims():
     assert join_parts(["  Godmorgen. ", "", "   ", "Det er 12 grader."]) == "Godmorgen. Det er 12 grader."
     assert join_parts([]) == ""
+
+
+def test_weekdays_are_normalised_and_sorted():
+    assert normalize_briefing({**VALID, "weekdays": [4, 0, 4]})["weekdays"] == [0, 4]
+
+
+def test_weekdays_default_to_every_day():
+    assert normalize_briefing(VALID)["weekdays"] == []
+
+
+@pytest.mark.parametrize("bad", [[7], [-1], ["1"], [True], "mon"])
+def test_invalid_weekdays_are_rejected(bad):
+    with pytest.raises(ValueError):
+        normalize_briefing({**VALID, "weekdays": bad})

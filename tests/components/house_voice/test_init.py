@@ -30,6 +30,7 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
          patch("custom_components.house_voice.HouseVoiceBriefings", return_value=_briefings_mock()), \
+         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_briefings_mock()), \
          patch("custom_components.house_voice.HouseVoiceExecutionHistory") as mock_history_cls, \
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \
@@ -84,6 +85,7 @@ async def test_async_setup_entry_stores_data(mock_hass, mock_config_entry):
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
          patch("custom_components.house_voice.HouseVoiceBriefings", return_value=_briefings_mock()), \
+         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_briefings_mock()), \
          patch("custom_components.house_voice.HouseVoiceExecutionHistory") as mock_history_cls, \
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \

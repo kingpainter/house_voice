@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.19.0
+// Version: 3.20.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.19.0";
+    this._version       = "3.20.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -136,6 +136,7 @@ class HouseVoicePanel extends HTMLElement {
     this._eventsSub = "events";   // "events" | "briefings"
     this._briefings = {};
     this._bDraft   = null;
+    this._suggestions = [];
     this._editingId     = null;
     this._editingGroup  = null;
     this._editingCond   = null;    // condition_id being edited
@@ -853,6 +854,7 @@ class HouseVoicePanel extends HTMLElement {
             <strong>${this._esc(b.name)}</strong>
             <span class="badge badge-tag">${slotLabel[b.slot] || this._esc(b.slot)} kl. ${this._esc(b.time)}</span>
             <span class="badge badge-tag">${presenceLabel[b.presence] || this._esc(b.presence)}</span>
+            ${this._weekdaysLabel(b.weekdays)}
             ${b.enabled === false ? `<span class="badge">Slået fra</span>` : ""}
           </div>
           <div class="hint">${comps || "<i>Ingen hændelser</i>"}</div>
@@ -864,6 +866,7 @@ class HouseVoicePanel extends HTMLElement {
         </div>`;
     }).join("");
     return `
+      ${this._habitsHTML()}
       <div class="briefing-header">
         <button class="btn-primary" id="btn-new-briefing">＋ Ny briefing</button>
       </div>
@@ -906,6 +909,12 @@ class HouseVoicePanel extends HTMLElement {
               <input class="b-time input" type="time" value="${this._esc(d.time)}">
             </div>
             <div class="field">
+              <label class="field-label">Dage <span class="hint-inline">(ingen valgt = alle dage)</span></label>
+              <div class="chips">${["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"].map((n, i) =>
+                `<label class="chip"><input type="checkbox" class="b-wd" value="${i}" ${(d.weekdays || []).includes(i) ? "checked" : ""}> ${n}</label>`
+              ).join("")}</div>
+            </div>
+            <div class="field">
               <label class="field-label">Afspil når</label>
               <select class="b-presence input">${presenceOpts}</select>
             </div>
@@ -939,6 +948,8 @@ class HouseVoicePanel extends HTMLElement {
     try {
       const res = await this._hass.callWS({ type: "house_voice/list_briefings" });
       this._briefings = res.briefings || {};
+      const sug = await this._hass.callWS({ type: "house_voice/get_habit_suggestions" });
+      this._suggestions = sug.suggestions || [];
     } catch (e) {
       this._notify(`Fejl ved indlæsning af briefinger: ${e.message || e}`, "error");
     }
@@ -958,6 +969,7 @@ class HouseVoicePanel extends HTMLElement {
       components:  [...(b.components || [])],
       volume:      b.volume ?? 0.35,
       enabled:     b.enabled !== false,
+      weekdays:    [...(b.weekdays || [])],
     };
     this._render();
   }
@@ -979,6 +991,7 @@ class HouseVoicePanel extends HTMLElement {
     d.volume   = parseFloat(q(".b-volume")?.value ?? d.volume);
     d.enabled  = q(".b-enabled")?.checked ?? d.enabled;
     d.speakers = [...root.querySelectorAll(".briefing-form .f-speaker:checked")].map(el => el.value);
+    d.weekdays = [...root.querySelectorAll(".briefing-form .b-wd:checked")].map(el => Number(el.value));
   }
 
   _bMove(i, dir) {
@@ -1006,7 +1019,7 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callWS({
         type: "house_voice/save_briefing",
         briefing_id: id, name: d.name.trim(), slot: d.slot, time: d.time, presence: d.presence,
-        speakers: d.speakers, components: d.components, volume: d.volume, enabled: d.enabled,
+        speakers: d.speakers, components: d.components, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays,
       });
       this._bDraft = null;
       await this._loadBriefings();
@@ -1032,6 +1045,69 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callWS({ type: "house_voice/delete_briefing", briefing_id: id });
       await this._loadBriefings();
       this._notify("Briefing slettet.");
+    } catch (e) {
+      this._notify(`Fejl: ${e.message || e}`, "error");
+    }
+  }
+
+  _weekdaysLabel(days) {
+    if (!days || !days.length) return "";
+    const names = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
+    return `<span class="badge badge-tag">${days.map(i => names[i]).join(" ")}</span>`;
+  }
+
+  _habitsHTML() {
+    const names = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"];
+    const home = Object.values(this._hass?.states || {})
+      .filter(st => st.entity_id.startsWith("person.") && st.state === "home")
+      .map(st => this._esc(st.attributes?.friendly_name || st.entity_id));
+    const items = this._suggestions.map((s, i) => {
+      const st = this._hass?.states?.[s.person];
+      const who = this._esc(st?.attributes?.friendly_name || s.person.replace(/^person\./, ""));
+      const action = s.kind === "arrive" ? "kommer typisk hjem" : "forlader typisk huset";
+      return `
+        <div class="briefing-card">
+          <div>${who} ${action} ${names[s.weekday]} ca. kl. ${String(s.hour).padStart(2, "0")}:00</div>
+          <div class="hint">Observeret ${s.hits} af ${s.eligible} ${names[s.weekday]} (${Math.round(s.ratio * 100)}%)</div>
+          <div class="card-actions">
+            <button class="btn-small" data-hcreate="${i}">＋ Opret briefing</button>
+            <button class="btn-small" data-hdismiss="${this._esc(s.key)}">Ignorer</button>
+          </div>
+        </div>`;
+    }).join("");
+    return `
+      <div class="habits">
+        <div class="hint">🏠 Hjemme nu: ${home.length ? home.join(", ") : "ingen"}</div>
+        ${items ? `<div class="hint"><strong>Forslag fra vaner</strong> – godkend for at oprette en briefing</div>${items}` : ""}
+      </div>`;
+  }
+
+  _createFromSuggestion(i) {
+    const s = this._suggestions[i];
+    if (!s) return;
+    const st = this._hass?.states?.[s.person];
+    const who = st?.attributes?.friendly_name || s.person.replace(/^person\./, "");
+    this._eventsSub = "briefings";
+    this._bDraft = {
+      isNew:       true,
+      briefing_id: "",
+      name:        `${s.kind === "arrive" ? "Hjemkomst" : "Afgang"} ${who}`,
+      slot:        s.hour < 12 ? "morning" : s.hour < 17 ? "midday" : "evening",
+      time:        `${String(s.hour).padStart(2, "0")}:00`,
+      presence:    "always",
+      speakers:    [],
+      components:  [],
+      weekdays:    [s.weekday],
+      volume:      0.35,
+      enabled:     true,
+    };
+    this._render();
+  }
+
+  async _dismissHabit(key) {
+    try {
+      await this._hass.callWS({ type: "house_voice/dismiss_habit", key });
+      await this._loadBriefings();
     } catch (e) {
       this._notify(`Fejl: ${e.message || e}`, "error");
     }
@@ -1411,6 +1487,8 @@ class HouseVoicePanel extends HTMLElement {
     }));
     root.querySelectorAll("[data-bup]").forEach(el => el.addEventListener("click", () => this._bMove(Number(el.dataset.bup), -1)));
     root.querySelectorAll("[data-bdown]").forEach(el => el.addEventListener("click", () => this._bMove(Number(el.dataset.bdown), 1)));
+    root.querySelectorAll("[data-hcreate]").forEach(el => el.addEventListener("click", () => this._createFromSuggestion(Number(el.dataset.hcreate))));
+    root.querySelectorAll("[data-hdismiss]").forEach(el => el.addEventListener("click", () => this._dismissHabit(el.dataset.hdismiss)));
 
     root.getElementById("filter-area")?.addEventListener("change", (e) => { this._filterArea = e.target.value; this._render(); });
     root.getElementById("filter-tag")?.addEventListener("change", (e) => { this._filterTag = e.target.value; this._render(); });

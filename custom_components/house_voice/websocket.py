@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -18,6 +18,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 try:
     from homeassistant.exceptions import ServiceValidationError
 except ImportError:
@@ -50,6 +51,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_briefing)
     websocket_api.async_register_command(hass, ws_delete_briefing)
     websocket_api.async_register_command(hass, ws_run_briefing)
+    websocket_api.async_register_command(hass, ws_get_habit_suggestions)
+    websocket_api.async_register_command(hass, ws_dismiss_habit)
     
     # Execution history
     websocket_api.async_register_command(hass, ws_list_execution_history)
@@ -681,6 +684,7 @@ async def ws_list_briefings(
     vol.Optional("components", default=[]):  list,
     vol.Optional("volume", default=0.35):    vol.Coerce(float),
     vol.Optional("enabled", default=True):   bool,
+    vol.Optional("weekdays", default=[]):    list,
 })
 @websocket_api.async_response
 async def ws_save_briefing(
@@ -755,3 +759,45 @@ async def ws_run_briefing(
         connection.send_error(msg["id"], "briefing_failed", str(err))
         return
     connection.send_result(msg["id"], {"success": True, "text": text or ""})
+
+
+# ── Habits ────────────────────────────────────────────────────────────────────
+
+def _get_habits(hass: HomeAssistant) -> Any | None:
+    """Return habits storage or None."""
+    entry = _get_entry(hass)
+    return getattr(entry.runtime_data, "habits", None) if entry else None
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_habit_suggestions"})
+@websocket_api.async_response
+async def ws_get_habit_suggestions(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return habit suggestions that have not been dismissed."""
+    store = _get_habits(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice habits not ready")
+        return
+    connection.send_result(msg["id"], {"suggestions": store.suggestions(dt_util.now().date())})
+
+
+@websocket_api.websocket_command({
+    "type":                       f"{DOMAIN}/dismiss_habit",
+    vol.Required("key"):          str,
+})
+@websocket_api.async_response
+async def ws_dismiss_habit(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Hide a habit suggestion permanently."""
+    store = _get_habits(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice habits not ready")
+        return
+    await store.dismiss(msg["key"])
+    connection.send_result(msg["id"], {"success": True})

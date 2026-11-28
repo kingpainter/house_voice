@@ -1,4 +1,4 @@
-# VERSION = "3.19.0"
+# VERSION = "3.20.0"
 # File: sensor.py
 # Description: Statistics sensor for House Voice Manager – counts TTS messages today
 #              v3.3.1: registers itself on entry.runtime_data instead of hass.data[DOMAIN].

@@ -291,7 +291,16 @@ En briefing afspilles på et fast tidspunkt (`time`, HH:MM) og sammensættes af 
 | `components` | list | No | [] | Event-IDs i rækkefølge. Mindst én, højst 20 |
 | `volume` | float | No | 0.35 | 0.05–1.0 |
 | `enabled` | bool | No | true | Slået fra springes planlagte kørsler over |
+| `weekdays` | list | No | [] | Ugedage 0–6 (0 = mandag). Tom liste = alle dage |
 
 **`house_voice/delete_briefing`**: parameter `briefing_id`.
 
 **`house_voice/run_briefing`**: afspil en briefing nu. Ignorerer tidspunkt, presence og "én gang pr. dag". Returnerer `{success, text}`.
+
+### Vaner
+
+Integrationen lytter på `person.*`-entiteter og tæller ankomster (`arrive`) og afgange (`depart`) pr. person, ugedag og lokal time. Der laves ingen maskinlæring: et mønster foreslås kun, når det er sket på mindst 3 dage, og på mindst 60 % af de ugedage der er gået siden sporingen startede (og der er mindst 4 af dem).
+
+**`house_voice/get_habit_suggestions`**: returnerer `{suggestions: [{key, person, kind, weekday, hour, hits, eligible, ratio}]}`.
+
+**`house_voice/dismiss_habit`**: parameter `key`. Skjuler forslaget permanent.
