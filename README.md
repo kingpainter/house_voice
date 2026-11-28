@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration that centralizes all text-to-speech (TTS) output in your home. Instead of calling media players directly in automations, you define named voice events and trigger them with a single service call.
 
-**Version:** 3.20.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
+**Version:** 3.21.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
 
 ---
 
@@ -24,6 +24,14 @@ A Home Assistant custom integration that centralizes all text-to-speech (TTS) ou
 - 🔬 **Diagnostics** – downloadable diagnostics from HA UI
 - 🛠️ **Repairs** – HA UI alert if TTS fails
 - 🌍 **Translations** – full English and Danish support
+- 🏷️ **Areas and tags** – filter events by Home Assistant area and free-text tags
+- 🎲 **Message variants** – an event can have alternative texts; one is picked at random, never the same twice in a row
+- 🌅 **Briefings** – spoken morning, midday or evening summaries composed from chosen events, with presence and weekday rules
+- 🧭 **Habits** – arrival and departure patterns per person, weekday and hour, suggested for your approval
+- 🔁 **Repeat until acknowledged** – critical events repeat until someone acknowledges them
+- 🔈 **Fallback speakers** – if a group fails, each speaker is tried on its own
+- 🎛️ **Lovelace card** – `custom:house-voice-card` for ad hoc messages and acknowledgement
+- 🤖 **Optional AI** – briefings can be rephrased by your HA conversation agent (off by default)
 
 ---
 
@@ -145,6 +153,24 @@ data:
 ```
 
 ---
+
+### `house_voice.run_briefing`
+Compose and speak a briefing now. Ignores its schedule and presence rule.
+
+```yaml
+service: house_voice.run_briefing
+data:
+  briefing: morgen
+```
+
+### `house_voice.acknowledge`
+Stop a repeating event.
+
+```yaml
+service: house_voice.acknowledge
+data:
+  event: dishwasher_done
+```
 
 ## Event Data Structure
 
@@ -268,6 +294,38 @@ Download a diagnostics JSON from **Settings → Devices & Services → House Voi
 If TTS fails, a **Repair issue** is automatically created in Home Assistant under **Settings → System → Repairs**.
 
 ---
+
+## Briefings
+
+A briefing is spoken at a set time and composed from the events you choose, in order. Each event contributes its message (or one of its variants), rendered as a template. Events whose conditions are not met are skipped.
+
+- **Time:** HH:MM and a slot (morning, midday or evening, for display)
+- **Presence:** always, when anyone is home, or when nobody is home (based on `person.*` entities)
+- **Weekdays:** optional; leave empty for every day
+- **Once per day:** scheduled briefings run at most once per day
+- **AI (optional):** `use_ai` lets the default HA conversation agent rephrase the text. It adds no facts and falls back to the plain text on error. Off by default.
+
+Create briefings in the panel under **Events → 🌅 Briefinger**, or run one with `house_voice.run_briefing`.
+
+## Habits and presence
+
+Arrivals and departures of `person.*` entities are counted per person, weekday and hour. Counts are stored locally in Home Assistant. When a pattern has happened on at least 3 days and on at least 60 % of the eligible weekdays, it is suggested at the top of the Briefinger tab. Nothing is created automatically: you approve a suggestion, which opens a briefing draft, or dismiss it.
+
+## Repeat until acknowledged
+
+Turn on **Gentag indtil kvittering** for an event, and set the interval and the maximum number of repeats. The event repeats until someone acknowledges it with `house_voice.acknowledge` or the **✔ Kvittér** button at the top of the Events tab. Pending repeats are kept in memory, so a restart ends them.
+
+## Lovelace card
+
+Add the card to a dashboard. It is served and loaded with the integration.
+
+```yaml
+type: custom:house-voice-card
+title: Send besked
+speakers:
+  - group:alle_rum
+ack_event: dishwasher_done   # optional: shows a "Kvittér" button
+```
 
 ## Automation Blueprint
 

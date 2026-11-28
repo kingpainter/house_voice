@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -35,8 +35,8 @@ from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
-from .event_meta import normalize_area, normalize_tags, normalize_variants  # noqa: E402
-from .const import SERVICE_BRIEFING  # noqa: E402
+from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants  # noqa: E402
+from .const import SERVICE_ACKNOWLEDGE, SERVICE_BRIEFING  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
@@ -137,6 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "area":       normalize_area(call.data.get("area")),
                 "tags":       normalize_tags(call.data.get("tags", [])),
                 "variants":   normalize_variants(call.data.get("variants", [])),
+                **normalize_repeat(call.data.get("repeat_until_ack", False), call.data.get("repeat_interval", 60), call.data.get("repeat_max", 5)),
             })
             _LOGGER.info("House Voice: event '%s' saved via service", event_id)
         except Exception as err:
@@ -187,6 +188,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("area"):                                 vol.Any(cv.string, None),
             vol.Optional("tags", default=[]):                     vol.All(cv.ensure_list, [cv.string]),
             vol.Optional("variants", default=[]):                 vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("repeat_until_ack", default=False):      cv.boolean,
+            vol.Optional("repeat_interval", default=60):          vol.Coerce(int),
+            vol.Optional("repeat_max", default=5):                vol.Coerce(int),
         })
     )
     hass.services.async_register(
@@ -214,6 +218,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         schema=vol.Schema({vol.Required("briefing"): cv.string})
     )
 
+    async def handle_acknowledge(call) -> None:
+        """Handle house_voice.acknowledge – stop repeating an event."""
+        engine.acknowledge(call.data["event"])
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_ACKNOWLEDGE, handle_acknowledge,
+        schema=vol.Schema({vol.Required("event"): cv.string})
+    )
+
     # ── Register sidebar panel ─────────────────────────────────────────────
     await async_register_panel(hass, entry)
 
@@ -233,7 +246,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     async_unregister_panel(hass, entry)
 
-    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_BRIEFING):
+    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_BRIEFING, SERVICE_ACKNOWLEDGE):
         hass.services.async_remove(DOMAIN, service)
 
     _LOGGER.info("House Voice Manager v%s unloaded", VERSION)

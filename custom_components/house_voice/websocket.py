@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -27,7 +27,7 @@ except ImportError:
     ServiceValidationError = HomeAssistantError
 
 from .const import DOMAIN, PRIORITIES
-from .event_meta import normalize_area, normalize_tags, normalize_variants
+from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants
 from .briefing_meta import normalize_briefing
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +53,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_run_briefing)
     websocket_api.async_register_command(hass, ws_get_habit_suggestions)
     websocket_api.async_register_command(hass, ws_dismiss_habit)
+    websocket_api.async_register_command(hass, ws_acknowledge)
+    websocket_api.async_register_command(hass, ws_get_pending_acks)
     
     # Execution history
     websocket_api.async_register_command(hass, ws_list_execution_history)
@@ -166,6 +168,9 @@ def ws_get_media_players(
     vol.Optional("area"):                          vol.Any(str, None),
     vol.Optional("tags", default=[]):              list,
     vol.Optional("variants", default=[]):          list,
+    vol.Optional("repeat_until_ack", default=False): bool,
+    vol.Optional("repeat_interval", default=60):   vol.Coerce(int),
+    vol.Optional("repeat_max", default=5):         vol.Coerce(int),
 })
 @websocket_api.async_response
 async def ws_save_event(
@@ -209,6 +214,7 @@ async def ws_save_event(
             "area":       normalize_area(msg.get("area")),
             "tags":       normalize_tags(msg.get("tags", [])),
             "variants":   normalize_variants(msg.get("variants", [])),
+            **normalize_repeat(msg.get("repeat_until_ack", False), msg.get("repeat_interval", 60), msg.get("repeat_max", 5)),
         }
         await storage.add_event(event_id, event_data)
         _LOGGER.info("House Voice: saved event '%s'", event_id)
@@ -685,6 +691,7 @@ async def ws_list_briefings(
     vol.Optional("volume", default=0.35):    vol.Coerce(float),
     vol.Optional("enabled", default=True):   bool,
     vol.Optional("weekdays", default=[]):    list,
+    vol.Optional("use_ai", default=False):   bool,
 })
 @websocket_api.async_response
 async def ws_save_briefing(
@@ -801,3 +808,38 @@ async def ws_dismiss_habit(
         return
     await store.dismiss(msg["key"])
     connection.send_result(msg["id"], {"success": True})
+
+
+# ── Acknowledgement ───────────────────────────────────────────────────────────
+
+@websocket_api.websocket_command({
+    "type":                    f"{DOMAIN}/acknowledge",
+    vol.Required("event_id"):  str,
+})
+@websocket_api.async_response
+async def ws_acknowledge(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Acknowledge a repeating event so it stops repeating."""
+    engine = _get_engine(hass)
+    if engine is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice engine not ready")
+        return
+    connection.send_result(msg["id"], {"acknowledged": engine.acknowledge(msg["event_id"])})
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_pending_acks"})
+@websocket_api.async_response
+async def ws_get_pending_acks(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return events that are repeating until acknowledged."""
+    engine = _get_engine(hass)
+    if engine is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice engine not ready")
+        return
+    connection.send_result(msg["id"], {"pending": engine.pending_acks()})

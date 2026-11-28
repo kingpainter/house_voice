@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 # File: panel.py
 # Description: Registers the House Voice Manager sidebar panel as a static
 #              HTTP path and custom web component in Home Assistant.
@@ -16,6 +16,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    CARD_FILENAME,
+    CARD_URL,
     CUSTOM_COMPONENTS,
     DOMAIN,
     PANEL_FILENAME,
@@ -48,6 +50,7 @@ async def async_register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     root_dir     = os.path.join(hass.config.path(CUSTOM_COMPONENTS), DOMAIN)
     frontend_dir = os.path.join(root_dir, PANEL_FOLDER)
     panel_file   = os.path.join(frontend_dir, PANEL_FILENAME)
+    card_file    = os.path.join(frontend_dir, CARD_FILENAME)
 
     # Cache busting based on file modification time
     try:
@@ -64,11 +67,17 @@ async def async_register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         try:
             if _HAS_STATIC_PATH_CONFIG:
                 await hass.http.async_register_static_paths([
-                    StaticPathConfig(PANEL_URL, panel_file, cache_headers=False)
+                    StaticPathConfig(PANEL_URL, panel_file, cache_headers=False),
+                    StaticPathConfig(CARD_URL, card_file, cache_headers=False),
                 ])
             else:
                 hass.http.register_static_path(PANEL_URL, panel_file, cache_headers=False)
+                hass.http.register_static_path(CARD_URL, card_file, cache_headers=False)
             hass.data[_SESSION_KEY_STATIC] = True
+            try:
+                frontend.add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+            except Exception as err:  # the card is optional; the panel must still load
+                _LOGGER.warning("House Voice: could not load the Lovelace card: %s", err)
             _LOGGER.info("House Voice panel static path registered: %s → %s", PANEL_URL, panel_file)
         except RuntimeError:
             # Route already registered from a previous load – safe to continue

@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 """Helpers for briefings: time-of-day slots, presence rules and validation."""
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
         "volume":     round(volume, 2),
         "enabled":    bool(data.get("enabled", True)),
         "weekdays":   weekdays,
+        "use_ai":     bool(data.get("use_ai", False)),
     }
 
 
@@ -85,3 +86,14 @@ def presence_allows(mode: str, anyone_home: bool) -> bool:
 def join_parts(parts: list[str]) -> str:
     """Join rendered briefing parts with a single space, skipping empty ones."""
     return " ".join(p.strip() for p in parts if p and p.strip())
+
+
+AI_INSTRUCTIONS = (
+    "Omskriv teksten nedenfor til en kort, naturlig talebesked på dansk. "
+    "Tilføj ingen nye oplysninger, udelad ingen tal eller navne, og svar kun med beskeden."
+)
+
+
+def build_ai_prompt(text: str) -> str:
+    """Build the prompt for the optional AI rewrite of a briefing."""
+    return f"{AI_INSTRUCTIONS}\n\n{text}"

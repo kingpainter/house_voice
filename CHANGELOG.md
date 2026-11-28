@@ -1,3 +1,22 @@
+## [3.21.0] - 2026-11-28
+
+### Added
+- **Fallback speakers:** if a group fails to play, each of its speakers is tried on its own. The event only counts as failed when none of them plays.
+- **Repair per event:** after 3 failed announcements in a row, a warning repair issue (`event_failing`) names the event. It clears when the event plays again.
+- **Repeat until acknowledged:** events can repeat every `repeat_interval` seconds, up to `repeat_max` times, until acknowledged with `house_voice.acknowledge` or the Panel's "✔ Kvittér" button. Repeats are logged in History as `spoken`, and the cycle ends with `acknowledged` or `repeat_exhausted`.
+- **Lovelace card** `custom:house-voice-card`: send an ad hoc message to chosen speakers or groups, with priority, and an optional acknowledge button (`ack_event`). The card is served and loaded automatically with the integration.
+- **Optional AI for briefings** (`use_ai`, off by default): the default HA conversation agent may rephrase a briefing. It is told to add no facts, and falls back to the plain text on any error. It is never used for events or critical messages.
+- Tests for repeat bounds and the AI prompt (`test_repeat_and_ai.py`)
+
+### Changed
+- Panel: pending acknowledgements are shown at the top of the Events tab. Event form has repeat settings. Briefing form has the AI option.
+- `house_voice.acknowledge` service, `house_voice/acknowledge` and `house_voice/get_pending_acks` commands
+- `house_voice.add_event` and `house_voice/save_event` accept `repeat_until_ack`, `repeat_interval` and `repeat_max`
+- Version bumped to 3.21.0 in all modules, `manifest.json`, the panel, the card, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
+### Notes
+- Pending repeats live in memory. A restart stops them, so repeats should be acknowledged or re-triggered after a restart.
+
 ## [3.20.0] - 2026-11-28
 
 ### Added

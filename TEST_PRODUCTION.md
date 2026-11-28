@@ -1,14 +1,14 @@
-# House Voice v3.20.0 — Production Test Plan
+# House Voice v3.21.0 — Production Test Plan
 
 **Date:** 2026-09-26  
-**Version:** 3.20.0  
+**Version:** 3.21.0  
 **Tester:** Flemming
 
 ---
 
 ## 📋 Test Overview
 
-This document guides systematic testing of House Voice integration in a live Home Assistant environment. All tests should be run against the current v3.20.0 code.
+This document guides systematic testing of House Voice integration in a live Home Assistant environment. All tests should be run against the current v3.21.0 code.
 
 ### Goals
 - Verify core TTS functionality is stable
@@ -329,4 +329,4 @@ _[Any improvements or optimizations needed?]_
 **Tested by:** Flemming  
 **Test Date:** 2026-09-26  
 **HA Version:** ___  
-**House Voice Version:** 3.20.0  
+**House Voice Version:** 3.21.0  

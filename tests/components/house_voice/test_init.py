@@ -25,7 +25,7 @@ def mock_config_entry():
 
 @pytest.mark.asyncio
 async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry):
-    """Setup registers all HA services (say, say_text, add, delete, test, run_briefing = 6)."""
+    """Setup registers all HA services (say, say_text, add, delete, test, run_briefing, acknowledge = 7)."""
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
@@ -66,7 +66,7 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
 
     assert result is True
     # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_register.call_count == 6
+    assert mock_hass.services.async_register.call_count == 7
 
     registered = {
         call[0][1]
@@ -147,7 +147,7 @@ async def test_async_unload_entry_removes_services(mock_hass, mock_config_entry)
 
     assert result is True
     # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_remove.call_count == 6
+    assert mock_hass.services.async_remove.call_count == 7
     assert DOMAIN not in mock_hass.data
 
 

@@ -17,8 +17,8 @@
         "description": "Konfigurer stille timer og TTS-entiteten. I stille timer afspilles kun **critical** prioritets-beskeder.",
         "data": {
           "quiet_hours_start": "Stille timer starter (time, 0–23)",
-          "quiet_hours_end":   "Stille timer slutter (time, 0–23)",
-          "tts_entity":        "TTS entity ID (fx tts.home_assistant_cloud)"
+          "quiet_hours_end": "Stille timer slutter (time, 0–23)",
+          "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)"
         }
       }
     }
@@ -27,6 +27,10 @@
     "ultra_tts_missing": {
       "title": "script.ultra_tts er ikke tilgængelig",
       "description": "House Voice Manager kunne ikke kalde `script.ultra_tts`. Sørg for at scriptet findes og er korrekt konfigureret i Home Assistant. Voice events kan ikke afspilles, før dette er løst."
+    },
+    "event_failing": {
+      "title": "Event fejler gentagne gange",
+      "description": "Eventet '{event_id}' har fejlet {failures} gange i træk. Tjek højttalerne og TTS-integrationen."
     }
   },
   "exceptions": {

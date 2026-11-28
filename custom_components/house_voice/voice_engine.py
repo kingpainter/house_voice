@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -51,8 +51,8 @@ from .const import (
     SPAM_CLEANUP_AGE,
     HISTORY_MAX_ENTRIES,
 )
-from .briefing_meta import join_parts, presence_allows
-from .event_meta import pick_variant
+from .briefing_meta import build_ai_prompt, join_parts, presence_allows
+from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
 
@@ -64,6 +64,8 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+FAILURE_ISSUE_THRESHOLD = 3  # consecutive failed announcements before a repair issue
 
 
 
@@ -104,6 +106,8 @@ class VoiceEngine:
 
         self._last_spoken: dict[str, float] = {}
         self._last_variant: dict[str, str] = {}
+        self._pending_acks: dict[str, dict] = {}
+        self._fail_streak: dict[str, int] = {}
         self._history: deque[dict[str, Any]] = deque(maxlen=HISTORY_MAX_ENTRIES)
 
         # Async TTS queue – ensures announcements never overlap
@@ -130,6 +134,8 @@ class VoiceEngine:
         if self._unsub_presence is not None:
             self._unsub_presence()
             self._unsub_presence = None
+        for event_id in list(self._pending_acks):
+            self._cancel_repeat(event_id)
         if self._queue_task and not self._queue_task.done():
             self._queue_task.cancel()
             try:
@@ -196,7 +202,7 @@ class VoiceEngine:
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
-    async def say(self, event_id: str, bypass_spam: bool = False) -> None:
+    async def say(self, event_id: str, bypass_spam: bool = False, repeat: bool = False) -> None:
         """Speak a stored voice event by ID.
 
         Args:
@@ -291,6 +297,8 @@ class VoiceEngine:
 
         self._log_history(event_id, message, "spoken")
         self._increment_sensor()
+        if event.get("repeat_until_ack") and not repeat:
+            self._begin_repeat(event_id, event)
 
     async def say_text(
         self,
@@ -472,6 +480,8 @@ class VoiceEngine:
             await self.briefings.mark_run(briefing_id, dt_util.now().date().isoformat())
 
         text = self.compose_briefing(briefing)
+        if text and briefing.get("use_ai"):
+            text = await self._ai_rewrite(text)
         if not text:
             self._log_history(briefing_id, "", "briefing_empty")
             return None
@@ -591,10 +601,12 @@ class VoiceEngine:
         priority: str,
         event_id: str,
     ) -> None:
-        """Execute a single TTS call via the native UltraTTS engine.
-        
+        """Speak via UltraTTS. If the group fails, its speakers are tried one by one.
+
         Raises:
-            HomeAssistantError: If UltraTTS fails. A repair issue is raised on failure.
+            HomeAssistantError: If no speaker could play the message. A repair
+                issue is raised, and after FAILURE_ISSUE_THRESHOLD failures in a row
+                an event-specific repair issue as well.
         """
         job = {
             "event_id": event_id,
@@ -605,31 +617,124 @@ class VoiceEngine:
         }
         started = time.monotonic()
         self._fire(EVENT_SAY_STARTED, **job)
+        options = self.entry.options if self.entry else {}
+        tts_entity = options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)
+        tts = UltraTTS(self.hass, tts_entity=tts_entity)
+
         try:
-            options = self.entry.options if self.entry else {}
-            tts_entity = options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)
-            tts = UltraTTS(self.hass, tts_entity=tts_entity)
-            await tts.async_speak(
-                speaker=speaker_str,
-                message=message,
-                volume=volume,
-                priority=priority,
-            )
+            await tts.async_speak(speaker=speaker_str, message=message, volume=volume, priority=priority)
         except Exception as err:
             _LOGGER.error("House Voice: UltraTTS failed for '%s': %s", event_id, err, exc_info=True)
-            self._fire(EVENT_SAY_FAILED, error=str(err), **job)
-            from .repairs import raise_issue_ultra_tts_missing
-            raise_issue_ultra_tts_missing(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ultra_tts_failed",
-                translation_placeholders={"event_id": event_id},
-            ) from err
+            if not await self._fallback_speakers(tts, speaker_str, message, volume, priority, event_id):
+                self._fire(EVENT_SAY_FAILED, error=str(err), **job)
+                self._note_failure(event_id)
+                from .repairs import raise_issue_ultra_tts_missing
+                raise_issue_ultra_tts_missing(self.hass)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="ultra_tts_failed",
+                    translation_placeholders={"event_id": event_id},
+                ) from err
+
+        self._fail_streak.pop(event_id, None)
         self._fire(
             EVENT_SAY_FINISHED,
             duration_seconds=round(time.monotonic() - started, 2),
             **job,
         )
+
+    async def _fallback_speakers(
+        self,
+        tts: UltraTTS,
+        speaker_str: str,
+        message: str,
+        volume: float,
+        priority: str,
+        event_id: str,
+    ) -> bool:
+        """Try each speaker of a failed group on its own. True if one of them played."""
+        members = [m.strip() for m in speaker_str.split(",") if m.strip()]
+        if len(members) < 2:
+            return False
+        for member in members:
+            try:
+                await tts.async_speak(speaker=member, message=message, volume=volume, priority=priority)
+            except Exception as err:
+                _LOGGER.warning("House Voice: fallback speaker '%s' failed for '%s': %s", member, event_id, err)
+                continue
+            _LOGGER.info("House Voice: '%s' played on fallback speaker '%s'", event_id, member)
+            return True
+        return False
+
+    def _note_failure(self, event_id: str) -> None:
+        """Count consecutive failures per event and raise an event repair issue at the threshold."""
+        streak = self._fail_streak.get(event_id, 0) + 1
+        self._fail_streak[event_id] = streak
+        if streak >= FAILURE_ISSUE_THRESHOLD:
+            from .repairs import raise_issue_event_failing
+            raise_issue_event_failing(self.hass, event_id, streak)
+
+    # ── Repeat until acknowledged ─────────────────────────
+
+    def _begin_repeat(self, event_id: str, event: dict) -> None:
+        """Re-announce an event every interval until it is acknowledged or the maximum is reached."""
+        self._cancel_repeat(event_id)
+        interval = int(event.get("repeat_interval", DEFAULT_REPEAT_INTERVAL))
+        max_count = int(event.get("repeat_max", DEFAULT_REPEAT_MAX))
+        task = self.hass.loop.create_task(self._repeat_loop(event_id, interval, max_count))
+        self._pending_acks[event_id] = {"count": 0, "max": max_count, "interval": interval, "task": task}
+
+    def _cancel_repeat(self, event_id: str) -> None:
+        pending = self._pending_acks.pop(event_id, None)
+        if pending and not pending["task"].done():
+            pending["task"].cancel()
+
+    async def _repeat_loop(self, event_id: str, interval: int, max_count: int) -> None:
+        while True:
+            await asyncio.sleep(interval)
+            pending = self._pending_acks.get(event_id)
+            if pending is None:
+                return
+            if pending["count"] >= max_count:
+                self._pending_acks.pop(event_id, None)
+                self._log_history(event_id, "", "repeat_exhausted")
+                _LOGGER.warning("House Voice: '%s' was not acknowledged after %d repeats", event_id, max_count)
+                return
+            pending["count"] += 1
+            try:
+                await self.say(event_id, bypass_spam=True, repeat=True)
+            except (HomeAssistantError, ServiceValidationError, TemplateError) as err:
+                _LOGGER.warning("House Voice: repeat of '%s' skipped: %s", event_id, err)
+
+    def acknowledge(self, event_id: str) -> bool:
+        """Stop repeating an event. Returns False if it was not repeating."""
+        if event_id not in self._pending_acks:
+            return False
+        self._cancel_repeat(event_id)
+        self._log_history(event_id, "", "acknowledged")
+        return True
+
+    def pending_acks(self) -> dict[str, dict]:
+        """Events that are repeating and waiting for acknowledgement."""
+        return {
+            event_id: {"count": p["count"], "max": p["max"], "interval": p["interval"]}
+            for event_id, p in self._pending_acks.items()
+        }
+
+    async def _ai_rewrite(self, text: str) -> str:
+        """Let the default HA conversation agent phrase a briefing. Falls back to the plain text."""
+        try:
+            from homeassistant.components import conversation
+            from homeassistant.core import Context
+
+            result = await conversation.async_converse(
+                self.hass, build_ai_prompt(text), None, Context(), agent_id=None
+            )
+            speech = result.response.speech.get("plain", {}).get("speech", "").strip()
+            return speech or text
+        except Exception as err:
+            _LOGGER.warning("House Voice: AI rewrite failed, using the plain briefing text: %s", err)
+            return text
 
     def _fire(self, event_type: str, **data: Any) -> None:
         """Fire a House Voice bus event. Never lets a listener error reach the TTS flow."""

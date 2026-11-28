@@ -90,3 +90,13 @@ Sammensæt og afspil en briefing nu. Planlægning og presence-regel ignoreres, o
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `briefing` | string | Yes | ID på briefingen |
+
+---
+
+### `house_voice.acknowledge`
+
+Stop a repeating event (see `repeat_until_ack` on events).
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `event` | string | Yes | ID på eventet |

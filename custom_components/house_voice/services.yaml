@@ -161,3 +161,14 @@ run_briefing:
       required: true
       selector:
         text:
+
+acknowledge:
+  name: Acknowledge
+  description: Stop repeating an event that was set to repeat until acknowledged.
+  fields:
+    event:
+      name: Event
+      description: ID of the event to acknowledge.
+      required: true
+      selector:
+        text:

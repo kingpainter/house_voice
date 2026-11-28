@@ -1,4 +1,4 @@
-# VERSION = "3.20.0"
+# VERSION = "3.21.0"
 """Helpers for event metadata: Home Assistant area and free-text tags."""
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from typing import Any, Sequence
 MAX_TAGS = 10
 MAX_TAG_LENGTH = 32
 MAX_VARIANTS = 10
+DEFAULT_REPEAT_INTERVAL = 60
+DEFAULT_REPEAT_MAX = 5
 MAX_VARIANT_LENGTH = 500
 
 
@@ -63,3 +65,12 @@ def pick_variant(
     rng = rng or random
     pool = [c for c in candidates if c != last] or list(candidates)
     return rng.choice(pool)
+
+
+def normalize_repeat(enabled: Any, interval: Any, max_count: Any) -> dict[str, Any]:
+    """Return repeat-until-acknowledged settings within safe bounds (15-3600 s, 1-20 repeats)."""
+    return {
+        "repeat_until_ack": bool(enabled),
+        "repeat_interval":  min(3600, max(15, int(interval))),
+        "repeat_max":       min(20, max(1, int(max_count))),
+    }

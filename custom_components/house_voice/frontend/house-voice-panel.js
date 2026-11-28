@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.20.0
+// Version: 3.21.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.20.0";
+    this._version       = "3.21.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -137,6 +137,7 @@ class HouseVoicePanel extends HTMLElement {
     this._briefings = {};
     this._bDraft   = null;
     this._suggestions = [];
+    this._pending = {};
     this._editingId     = null;
     this._editingGroup  = null;
     this._editingCond   = null;    // condition_id being edited
@@ -302,6 +303,9 @@ class HouseVoicePanel extends HTMLElement {
     const area = root.querySelector(".f-area")?.value || null;
     const tags = (root.querySelector(".f-tags")?.value || "").split(",").map(t => t.trim()).filter(Boolean);
     const variants = (root.querySelector(".f-variants")?.value || "").split("\n").map(t => t.trim()).filter(Boolean);
+    const repeatUntilAck = root.querySelector(".f-repeat")?.checked || false;
+    const repeatInterval = parseInt(root.querySelector(".f-repeat-interval")?.value || "60", 10);
+    const repeatMax = parseInt(root.querySelector(".f-repeat-max")?.value || "5", 10);
 
     // Validate and collect errors
     this._errors = {};
@@ -327,6 +331,7 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callWS({
         type: "house_voice/save_event",
         event_id: eventId, message, speakers, priority, volume, conditions, area, tags, variants,
+        repeat_until_ack: repeatUntilAck, repeat_interval: repeatInterval, repeat_max: repeatMax,
       });
       clearTimeout(timeout);
       await this._loadEvents();
@@ -493,7 +498,8 @@ class HouseVoicePanel extends HTMLElement {
     const tags = (ev.tags || []).map(t => `<span class="badge badge-tag">#${this._esc(t)}</span>`).join("");
     const n = (ev.variants || []).length;
     const variants = n ? `<span class="badge badge-tag" title="Alternative beskeder">🎲 ${n + 1} varianter</span>` : "";
-    return area + tags + variants;
+    const repeat = ev.repeat_until_ack ? `<span class="badge badge-cond" title="Gentages indtil kvittering">🔁 Kvittering</span>` : "";
+    return area + tags + variants + repeat;
   }
 
   // ── Export / Import ────────────────────────────────────────────────────────
@@ -839,7 +845,7 @@ class HouseVoicePanel extends HTMLElement {
     const body = this._eventsSub === "briefings"
       ? this._briefingsHTML()
       : this._eventListHTML() + this._condLibHTML();
-    return tabs + body;
+    return this._pendingHTML() + tabs + body;
   }
 
   _briefingsHTML() {
@@ -935,6 +941,9 @@ class HouseVoicePanel extends HTMLElement {
             <div class="field">
               <label><input class="b-enabled" type="checkbox" ${d.enabled ? "checked" : ""}> Aktiv (kører efter plan)</label>
             </div>
+            <div class="field">
+              <label><input class="b-ai" type="checkbox" ${d.use_ai ? "checked" : ""}> 🤖 Omskriv med AI (valgfri – kræver en konversationsagent)</label>
+            </div>
           </div>
           <div class="form-footer">
             <button class="btn-secondary" id="cancel-briefing">Annuller</button>
@@ -950,6 +959,8 @@ class HouseVoicePanel extends HTMLElement {
       this._briefings = res.briefings || {};
       const sug = await this._hass.callWS({ type: "house_voice/get_habit_suggestions" });
       this._suggestions = sug.suggestions || [];
+      const pend = await this._hass.callWS({ type: "house_voice/get_pending_acks" });
+      this._pending = pend.pending || {};
     } catch (e) {
       this._notify(`Fejl ved indlæsning af briefinger: ${e.message || e}`, "error");
     }
@@ -970,6 +981,7 @@ class HouseVoicePanel extends HTMLElement {
       volume:      b.volume ?? 0.35,
       enabled:     b.enabled !== false,
       weekdays:    [...(b.weekdays || [])],
+      use_ai:      !!b.use_ai,
     };
     this._render();
   }
@@ -992,6 +1004,7 @@ class HouseVoicePanel extends HTMLElement {
     d.enabled  = q(".b-enabled")?.checked ?? d.enabled;
     d.speakers = [...root.querySelectorAll(".briefing-form .f-speaker:checked")].map(el => el.value);
     d.weekdays = [...root.querySelectorAll(".briefing-form .b-wd:checked")].map(el => Number(el.value));
+    d.use_ai   = q(".b-ai")?.checked ?? d.use_ai;
   }
 
   _bMove(i, dir) {
@@ -1019,7 +1032,7 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callWS({
         type: "house_voice/save_briefing",
         briefing_id: id, name: d.name.trim(), slot: d.slot, time: d.time, presence: d.presence,
-        speakers: d.speakers, components: d.components, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays,
+        speakers: d.speakers, components: d.components, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays, use_ai: d.use_ai,
       });
       this._bDraft = null;
       await this._loadBriefings();
@@ -1108,6 +1121,27 @@ class HouseVoicePanel extends HTMLElement {
     try {
       await this._hass.callWS({ type: "house_voice/dismiss_habit", key });
       await this._loadBriefings();
+    } catch (e) {
+      this._notify(`Fejl: ${e.message || e}`, "error");
+    }
+  }
+
+  _pendingHTML() {
+    const entries = Object.entries(this._pending);
+    if (!entries.length) return "";
+    const rows = entries.map(([id, p]) => `
+      <div class="briefing-card">
+        <div><strong>${this._esc(id)}</strong> gentages hver ${p.interval} sek. (${p.count}/${p.max})</div>
+        <div class="card-actions"><button class="btn-small" data-ack="${this._esc(id)}">✔ Kvittér</button></div>
+      </div>`).join("");
+    return `<div class="habits"><div class="hint"><strong>⏳ Venter på kvittering</strong></div>${rows}</div>`;
+  }
+
+  async _acknowledge(eventId) {
+    try {
+      await this._hass.callWS({ type: "house_voice/acknowledge", event_id: eventId });
+      await this._loadBriefings();
+      this._notify(`'${eventId}' kvitteret ✓`);
     } catch (e) {
       this._notify(`Fejl: ${e.message || e}`, "error");
     }
@@ -1283,6 +1317,10 @@ class HouseVoicePanel extends HTMLElement {
             <div class="field">
               <label class="field-label">Volumen: <span id="vol-display">${Math.round(vol * 100)}%</span></label>
               <input class="f-volume" type="range" min="0.05" max="1.0" step="0.05" value="${vol}" id="vol-slider">
+            </div>
+            <div class="field">
+              <label><input class="f-repeat" type="checkbox" ${ev.repeat_until_ack ? "checked" : ""}> Gentag indtil kvittering</label>
+              <div class="hint-inline">Interval (sek.) <input class="f-repeat-interval input" type="number" min="15" max="3600" value="${ev.repeat_interval || 60}"> Maks. gentagelser <input class="f-repeat-max input" type="number" min="1" max="20" value="${ev.repeat_max || 5}"></div>
             </div>
             <div class="field ${this._errors.speakers ? 'error' : ''}">
               <label class="field-label">Højttalere / Grupper <span class="req">*</span></label>
@@ -1489,6 +1527,7 @@ class HouseVoicePanel extends HTMLElement {
     root.querySelectorAll("[data-bdown]").forEach(el => el.addEventListener("click", () => this._bMove(Number(el.dataset.bdown), 1)));
     root.querySelectorAll("[data-hcreate]").forEach(el => el.addEventListener("click", () => this._createFromSuggestion(Number(el.dataset.hcreate))));
     root.querySelectorAll("[data-hdismiss]").forEach(el => el.addEventListener("click", () => this._dismissHabit(el.dataset.hdismiss)));
+    root.querySelectorAll("[data-ack]").forEach(el => el.addEventListener("click", () => this._acknowledge(el.dataset.ack)));
 
     root.getElementById("filter-area")?.addEventListener("change", (e) => { this._filterArea = e.target.value; this._render(); });
     root.getElementById("filter-tag")?.addEventListener("change", (e) => { this._filterTag = e.target.value; this._render(); });

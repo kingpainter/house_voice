@@ -68,7 +68,7 @@ async def test_static_path_registered_once_per_session(hass_with_panel_data, moc
         # First setup
         await async_register_panel(hass, mock_entry)
         assert hass.data.get(_SESSION_KEY_STATIC) is True
-        assert hass.http.register_static_path.call_count == 1
+        assert hass.http.register_static_path.call_count == 2  # panel JS + Lovelace card
 
         # Simulate reload: unload clears _panel_registered but NOT _SESSION_KEY_STATIC
         async_unregister_panel(hass, mock_entry)
@@ -78,7 +78,7 @@ async def test_static_path_registered_once_per_session(hass_with_panel_data, moc
         await async_register_panel(hass, mock_entry)
 
     # Static path must still only have been registered once
-    assert hass.http.register_static_path.call_count == 1
+    assert hass.http.register_static_path.call_count == 2  # panel JS + Lovelace card
     assert mock_entry.runtime_data.panel_registered is True
 
 

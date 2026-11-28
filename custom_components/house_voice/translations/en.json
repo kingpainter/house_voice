@@ -17,8 +17,8 @@
         "description": "Configure quiet hours and the TTS entity. During quiet hours only **critical** priority events are spoken.",
         "data": {
           "quiet_hours_start": "Quiet hours start (hour, 0–23)",
-          "quiet_hours_end":   "Quiet hours end (hour, 0–23)",
-          "tts_entity":        "TTS entity ID (e.g. tts.home_assistant_cloud)"
+          "quiet_hours_end": "Quiet hours end (hour, 0–23)",
+          "tts_entity": "TTS entity ID (e.g. tts.home_assistant_cloud)"
         }
       }
     }
@@ -27,6 +27,10 @@
     "ultra_tts_missing": {
       "title": "script.ultra_tts is not available",
       "description": "House Voice Manager failed to call `script.ultra_tts`. Make sure the script exists and is correctly configured in Home Assistant. Voice events cannot be spoken until this is resolved."
+    },
+    "event_failing": {
+      "title": "Event keeps failing",
+      "description": "The event '{event_id}' has failed {failures} times in a row. Check the speakers and the TTS integration."
     }
   },
   "exceptions": {

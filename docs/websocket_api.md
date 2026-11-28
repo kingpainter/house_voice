@@ -74,6 +74,9 @@ Create or update a voice event.
 | `priority` | string | No | "normal" | One of: `info`, `normal`, `critical` |
 | `volume` | float | No | 0.35 | Range: 0.05–1.0 |
 | `conditions` | list | No | [] | Condition Library IDs (AND logic) |
+| `repeat_until_ack` | bool | No | false | Repeat the event until it is acknowledged |
+| `repeat_interval` | int | No | 60 | Seconds between repeats (15–3600) |
+| `repeat_max` | int | No | 5 | Maximum number of repeats (1–20) |
 | `area` | string | No | null | Home Assistant area ID (from the area registry). Used for filtering in the panel |
 | `tags` | list | No | [] | Free-text labels. Stored lower-cased, max 10 tags of 32 characters |
 | `variants` | list | No | [] | Alternative message texts. One is picked at random each time the event plays, never the same twice in a row. Max 10 |
@@ -292,6 +295,7 @@ En briefing afspilles på et fast tidspunkt (`time`, HH:MM) og sammensættes af 
 | `volume` | float | No | 0.35 | 0.05–1.0 |
 | `enabled` | bool | No | true | Slået fra springes planlagte kørsler over |
 | `weekdays` | list | No | [] | Ugedage 0–6 (0 = mandag). Tom liste = alle dage |
+| `use_ai` | bool | No | false | Let the HA conversation agent rephrase the briefing text. Falls back to plain text on error |
 
 **`house_voice/delete_briefing`**: parameter `briefing_id`.
 
@@ -304,3 +308,11 @@ Integrationen lytter på `person.*`-entiteter og tæller ankomster (`arrive`) og
 **`house_voice/get_habit_suggestions`**: returnerer `{suggestions: [{key, person, kind, weekday, hour, hits, eligible, ratio}]}`.
 
 **`house_voice/dismiss_habit`**: parameter `key`. Skjuler forslaget permanent.
+
+### Kvittering
+
+Et event med `repeat_until_ack` gentages med `repeat_interval` sekunder, indtil det kvitteres eller `repeat_max` er nået. Gentagelser ignorerer spam-filteret og følger quiet hours og betingelser, som almindelige afspilninger.
+
+**`house_voice/acknowledge`**: parameter `event_id`. Stopper gentagelserne. Returnerer `{acknowledged: true|false}`.
+
+**`house_voice/get_pending_acks`**: returnerer `{pending: {event_id: {count, max, interval}}}`.
