@@ -1,6 +1,6 @@
 # House Voice — Features & User Guide
 
-**Version:** 3.14.0  
+**Version:** 3.15.0  
 **Last Updated:** 2026-11-28
 
 ---
@@ -254,4 +254,4 @@ data:
 
 ---
 
-**Version:** 3.14.0 | **Last Updated:** 2026-11-28
+**Version:** 3.15.0 | **Last Updated:** 2026-11-28

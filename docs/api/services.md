@@ -1,0 +1,76 @@
+# House Voice – Services
+
+**Version:** 3.15.0 | **Last Updated:** 2026-11-28
+
+House Voice registers five Home Assistant services under the `house_voice` domain. They can be called from automations, scripts, the Developer Tools, or from any external program through the Home Assistant REST API (`POST /api/services/house_voice/<service>`) with a long-lived access token.
+
+The full field definitions are in `custom_components/house_voice/services.yaml`.
+
+## Speaking
+
+### `house_voice.say`
+
+Speak a stored voice event by its ID.
+
+| Field | Required | Type | Description |
+|-------|----------|------|-------------|
+| `event` | yes | string | ID of the voice event |
+
+Raises a validation error if the event does not exist or has no speakers.
+
+### `house_voice.say_text`
+
+Speak an ad-hoc message without a stored event. Supports Jinja2 templates.
+
+| Field | Required | Type | Default | Description |
+|-------|----------|------|---------|-------------|
+| `message` | yes | string | — | Text to speak |
+| `speakers` | yes | list of string | — | `media_player` entity IDs or `group:` references |
+| `priority` | no | `info`, `normal`, `critical` | `normal` | Critical bypasses quiet hours and goes to the front of the queue |
+| `volume` | no | number 0.05–1.0 | 0.35 | Playback volume |
+
+## Managing events
+
+### `house_voice.add_event`
+
+Create or update a voice event.
+
+| Field | Required | Type | Default | Description |
+|-------|----------|------|---------|-------------|
+| `event` | yes | string | — | Unique event ID |
+| `message` | yes | string | — | Message text, Jinja2 allowed |
+| `speakers` | yes | list of string | — | `media_player` entity IDs or `group:` references |
+| `priority` | no | `info`, `normal`, `critical` | `normal` | Priority level |
+| `volume` | no | number 0.05–1.0 | 0.35 | Playback volume |
+| `conditions` | no | list of string | `[]` | Condition Library IDs; all must be met (AND) |
+
+### `house_voice.delete_event`
+
+Delete a voice event.
+
+| Field | Required | Type | Description |
+|-------|----------|------|-------------|
+| `event` | yes | string | ID of the event to delete |
+
+### `house_voice.test_event`
+
+Speak a stored event immediately, bypassing the spam filter. Useful when setting up a new event.
+
+| Field | Required | Type | Description |
+|-------|----------|------|-------------|
+| `event` | yes | string | ID of the event to test |
+
+## Example: call from an external program
+
+```bash
+curl -X POST "http://homeassistant.local:8123/api/services/house_voice/say_text" \
+  -H "Authorization: Bearer $HA_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Nogen er hjemme", "speakers": ["group:stue"], "priority": "normal"}'
+```
+
+A successful call returns HTTP 200 with a JSON list (usually empty). Validation errors return HTTP 400 with a message from Home Assistant.
+
+## Listening to results
+
+Services only confirm that a message was accepted. Use the [bus events](events.md) to find out whether it was spoken, failed or skipped.

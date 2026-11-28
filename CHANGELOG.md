@@ -1,3 +1,13 @@
+## [3.15.0] - 2026-11-28
+
+### Added
+- Bus events for other integrations and automations: `house_voice_say_started`, `house_voice_say_finished`, `house_voice_say_failed` and `house_voice_say_skipped` (reasons: `spam`, `quiet_hours`, `condition`)
+- API documentation in `docs/api/`: services, events, and a JSON schema for event payloads (`events.schema.json`)
+- Tests for event firing (`tests/components/house_voice/test_events.py`)
+
+### Changed
+- Version bumped to 3.15.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.14.0] - 2026-11-28
 
 ### Removed

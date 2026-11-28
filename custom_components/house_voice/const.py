@@ -1,9 +1,9 @@
-# VERSION = "3.14.0"
+# VERSION = "3.15.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "3.14.0"
+VERSION = "3.15.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -80,3 +80,9 @@ EXECUTION_STATUS_SUCCESS = "completed"
 EXECUTION_STATUS_FAILED = "failed"
 EXECUTION_STATUS_BLOCKED = "blocked_condition"
 EXECUTION_STATUS_IN_PROGRESS = "in_progress"
+
+# ── Bus events (public API, see docs/api/events.md) ─────────────────────────
+EVENT_SAY_STARTED  = f"{DOMAIN}_say_started"
+EVENT_SAY_FINISHED = f"{DOMAIN}_say_finished"
+EVENT_SAY_FAILED   = f"{DOMAIN}_say_failed"
+EVENT_SAY_SKIPPED  = f"{DOMAIN}_say_skipped"

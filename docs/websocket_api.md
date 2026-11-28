@@ -1,6 +1,6 @@
 # House Voice — WebSocket API Documentation
 
-**Version:** 3.14.0  
+**Version:** 3.15.0  
 **Last Updated:** 2026-09-26  
 **Scope:** All 18 core WebSocket commands for the House Voice sidebar panel
 
@@ -295,6 +295,7 @@ All commands return errors in this format:
 ---
 
 **Version History:**
+- 3.15.0 (2026-11-28) — Bus events and API docs (`docs/api/`); no command changes
 - 3.14.0 (2026-11-28) — Chain feature removed: `get_chain_performance` removed, `chain_id` dropped from history and timeline
 - 3.13.0 (2026-09-26) — Phase 9 analytics commands added
 - 3.11.0 (2026-09-25) — Phase 8 execution history viewer

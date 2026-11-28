@@ -1,4 +1,4 @@
-# VERSION = "3.14.0"
+# VERSION = "3.15.0"
 # File: diagnostics.py
 # Description: Diagnostics support for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].

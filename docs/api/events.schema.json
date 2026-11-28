@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kingpainter/house_voice/docs/api/events.schema.json",
+  "title": "House Voice bus event payloads",
+  "description": "Payload schemas for the house_voice_say_* events. See events.md.",
+  "$defs": {
+    "common": {
+      "type": "object",
+      "required": ["event_id", "message"],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "playback": {
+      "type": "object",
+      "required": ["event_id", "message", "speakers", "priority", "volume"],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "speakers": { "type": "string", "minLength": 1 },
+        "priority": { "enum": ["info", "normal", "critical"] },
+        "volume": { "type": "number", "minimum": 0.05, "maximum": 1.0 }
+      }
+    }
+  },
+  "events": {
+    "house_voice_say_started": { "$ref": "#/$defs/playback" },
+    "house_voice_say_finished": {
+      "allOf": [
+        { "$ref": "#/$defs/playback" },
+        {
+          "type": "object",
+          "required": ["duration_seconds"],
+          "properties": { "duration_seconds": { "type": "number", "minimum": 0 } }
+        }
+      ]
+    },
+    "house_voice_say_failed": {
+      "allOf": [
+        { "$ref": "#/$defs/playback" },
+        {
+          "type": "object",
+          "required": ["error"],
+          "properties": { "error": { "type": "string" } }
+        }
+      ]
+    },
+    "house_voice_say_skipped": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["reason"],
+          "properties": { "reason": { "enum": ["spam", "quiet_hours", "condition"] } }
+        }
+      ]
+    }
+  }
+}

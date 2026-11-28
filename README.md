@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration that centralizes all text-to-speech (TTS) output in your home. Instead of calling media players directly in automations, you define named voice events and trigger them with a single service call.
 
-**Version:** 3.14.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
+**Version:** 3.15.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
 
 ---
 
@@ -327,3 +327,8 @@ Tests run automatically on every push via GitHub Actions.
 ## License
 
 MIT License – see `LICENSE.md`
+
+## API til andre programmer
+
+House Voice kan bruges fra andre programmer via services, bus-events og WebSocket.
+Se [docs/api/README.md](docs/api/README.md).

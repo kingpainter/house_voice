@@ -1,4 +1,4 @@
-# VERSION = "3.14.0"
+# VERSION = "3.15.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -51,6 +51,13 @@ from .const import (
 )
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
+
+from .const import (
+    EVENT_SAY_FAILED,
+    EVENT_SAY_FINISHED,
+    EVENT_SAY_SKIPPED,
+    EVENT_SAY_STARTED,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -465,6 +472,15 @@ class VoiceEngine:
         Raises:
             HomeAssistantError: If UltraTTS fails. A repair issue is raised on failure.
         """
+        job = {
+            "event_id": event_id,
+            "message": message,
+            "speakers": speaker_str,
+            "priority": priority,
+            "volume": volume,
+        }
+        started = time.monotonic()
+        self._fire(EVENT_SAY_STARTED, **job)
         try:
             options = self.entry.options if self.entry else {}
             tts_entity = options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)
@@ -477,6 +493,7 @@ class VoiceEngine:
             )
         except Exception as err:
             _LOGGER.error("House Voice: UltraTTS failed for '%s': %s", event_id, err, exc_info=True)
+            self._fire(EVENT_SAY_FAILED, error=str(err), **job)
             from .repairs import raise_issue_ultra_tts_missing
             raise_issue_ultra_tts_missing(self.hass)
             raise HomeAssistantError(
@@ -484,6 +501,18 @@ class VoiceEngine:
                 translation_key="ultra_tts_failed",
                 translation_placeholders={"event_id": event_id},
             ) from err
+        self._fire(
+            EVENT_SAY_FINISHED,
+            duration_seconds=round(time.monotonic() - started, 2),
+            **job,
+        )
+
+    def _fire(self, event_type: str, **data: Any) -> None:
+        """Fire a House Voice bus event. Never lets a listener error reach the TTS flow."""
+        try:
+            self.hass.bus.async_fire(event_type, data)
+        except Exception as err:
+            _LOGGER.debug("House Voice: could not fire %s: %s", event_type, err)
 
     def _log_history(self, event_id: str, message: str, status: str) -> None:
         """Append an entry to the in-memory history log and persistent storage."""
@@ -499,6 +528,14 @@ class VoiceEngine:
         # Keep in-memory history for fast access
         self._history.append(history_entry)
         
+        if status.startswith("blocked_"):
+            self._fire(
+                EVENT_SAY_SKIPPED,
+                event_id=event_id,
+                message=message,
+                reason=status.removeprefix("blocked_"),
+            )
+
         # Persist to storage asynchronously (non-blocking)
         try:
             runtime_data = getattr(self.entry, "runtime_data", None)
