@@ -140,8 +140,7 @@ class HouseVoicePanel extends HTMLElement {
     this._conditions    = {};      // { id: { label, entity_id, state } }
     this._players       = [];
     this._history       = [];
-    this._tab           = "events";       // "events" | "groups" | "history"
-    this._eventsSub = "events";   // "events" | "briefings"
+    this._tab           = "events";       // "events" | "briefings" | "groups" | "history"
     this._briefings = {};
     this._bDraft   = null;
     this._suggestions = [];
@@ -599,6 +598,9 @@ class HouseVoicePanel extends HTMLElement {
     const eventCount  = Object.keys(this._events).length;
     const groupCount  = Object.keys(this._groups).length;
     const quietActive = this._isQuietHours();
+    const homeNames = Object.values(this._hass?.states || {})
+      .filter(st => st.entity_id.startsWith("person.") && st.state === "home")
+      .map(st => st.attributes?.friendly_name || st.entity_id);
     const sensorState = this._hass?.states?.["sensor.house_voice_today"];
     const todayCount  = sensorState ? sensorState.state : "–";
     const quietLabel  = quietActive
@@ -609,6 +611,7 @@ class HouseVoicePanel extends HTMLElement {
       <div class="stats-bar">
         <span class="stat-pill pill-neutral">📦 ${eventCount} events</span>
         <span class="stat-pill pill-neutral">🔈 ${groupCount} grupper</span>
+        <span class="stat-pill pill-neutral" title="${this._esc(homeNames.join(", "))}">🏠 ${homeNames.length ? `${homeNames.length} hjemme` : "ingen hjemme"}</span>
         <span class="stat-pill pill-accent">📊 ${todayCount} i dag</span>
         ${quietLabel}
       </div>
@@ -849,21 +852,6 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   // ── Condition library section (events tab) ─────────────────────────────────
-
-  _subTabsHTML() {
-    return `
-      <div class="sub-tabs">
-        <button class="sub-tab ${this._eventsSub === "events" ? "active" : ""}" data-sub="events">📋 Hændelser</button>
-        <button class="sub-tab ${this._eventsSub === "briefings" ? "active" : ""}" data-sub="briefings">🌅 Briefinger</button>
-      </div>`;
-  }
-
-  _eventsSubHTML() {
-    const body = this._eventsSub === "briefings"
-      ? this._briefingsHTML()
-      : this._eventListHTML() + this._condLibHTML();
-    return this._pendingHTML() + body;
-  }
 
   _briefingsHTML() {
     const entries = Object.entries(this._briefings).sort(([, a], [, b]) => (a.time || "").localeCompare(b.time || ""));
@@ -1177,10 +1165,8 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   _habitsHTML() {
+    if (!this._suggestions?.length) return "";
     const names = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"];
-    const home = Object.values(this._hass?.states || {})
-      .filter(st => st.entity_id.startsWith("person.") && st.state === "home")
-      .map(st => this._esc(st.attributes?.friendly_name || st.entity_id));
     const items = this._suggestions.map((s, i) => {
       const st = this._hass?.states?.[s.person];
       const who = this._esc(st?.attributes?.friendly_name || s.person.replace(/^person\./, ""));
@@ -1197,7 +1183,6 @@ class HouseVoicePanel extends HTMLElement {
     }).join("");
     return `
       <div class="habits">
-        <div class="hint">🏠 Hjemme nu: ${home.length ? home.join(", ") : "ingen"}</div>
         ${items ? `<div class="hint"><strong>Forslag fra vaner</strong> – godkend for at oprette en briefing</div>${items}` : ""}
       </div>`;
   }
@@ -1207,7 +1192,7 @@ class HouseVoicePanel extends HTMLElement {
     if (!s) return;
     const st = this._hass?.states?.[s.person];
     const who = st?.attributes?.friendly_name || s.person.replace(/^person\./, "");
-    this._eventsSub = "briefings";
+    this._tab = "briefings";
     this._bDraft = {
       isNew:       true,
       briefing_id: "",
@@ -1516,6 +1501,7 @@ class HouseVoicePanel extends HTMLElement {
 
   _render() {
     const isEvents   = this._tab === "events";
+    const isBriefings = this._tab === "briefings";
     const isGroups   = this._tab === "groups";    const isHistory  = this._tab === "history";
 
     this.shadowRoot.innerHTML = `
@@ -1552,6 +1538,7 @@ class HouseVoicePanel extends HTMLElement {
           </div>
           <div class="tab-bar">
             <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">📋 Events</button>
+            <button class="tab ${isBriefings ? 'active' : ''}" data-tab="briefings">🌅 Briefinger</button>
             <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">👥 Grupper</button>
             <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">🕐 Historik</button>
           </div>
@@ -1560,14 +1547,10 @@ class HouseVoicePanel extends HTMLElement {
         <div class="panel-scroll">
           ${isEvents ? `
             <div class="searchbar">
-              ${this._eventsSub === "events" ? `
               <input class="search-input" id="search-input" type="search"
                 placeholder="🔍 Søg på event ID, besked eller tag..."
-                value="${this._esc(this._searchQuery)}">` : ""}
-              <div class="toolbar-row">
-                ${this._subTabsHTML()}
-                ${this._eventsSub === "events" ? this._filterBarHTML() : ""}
-              </div>
+                value="${this._esc(this._searchQuery)}">
+              <div class="toolbar-row">${this._filterBarHTML()}</div>
             </div>
           ` : ""}
 
@@ -1576,7 +1559,8 @@ class HouseVoicePanel extends HTMLElement {
           ${this._notifHTML()}
 
           <div class="content-area">
-            ${isEvents   ? this._eventsSubHTML() : ""}
+            ${isEvents   ? this._pendingHTML() + this._eventListHTML() + this._condLibHTML() : ""}
+            ${isBriefings ? this._briefingsHTML() : ""}
             ${isGroups   ? this._groupListHTML() : ""}            ${isHistory  ? this._historyHTML()   : ""}
           </div>
         </div>
@@ -1601,16 +1585,13 @@ class HouseVoicePanel extends HTMLElement {
     root.querySelectorAll(".tab").forEach(el =>
       el.addEventListener("click", () => { 
         this._tab = el.dataset.tab;
+        if (this._tab === "briefings") this._loadBriefings();
         this._searchQuery = "";  // Clear search when switching tabs
         this._render(); 
       })
     );
 
     root.getElementById("btn-add")?.addEventListener("click",       () => this._openAdd());
-    root.querySelectorAll("[data-sub]").forEach(el => el.addEventListener("click", () => {
-      this._eventsSub = el.dataset.sub;
-      if (this._eventsSub === "briefings") this._loadBriefings(); else this._render();
-    }));
     root.getElementById("btn-new-briefing")?.addEventListener("click", () => this._openBriefing(null));
     root.querySelectorAll("[data-bedit]").forEach(el => el.addEventListener("click", () => this._openBriefing(el.dataset.bedit)));
     root.querySelectorAll("[data-brun]").forEach(el => el.addEventListener("click", () => this._runBriefing(el.dataset.brun)));
@@ -1766,16 +1747,6 @@ class HouseVoicePanel extends HTMLElement {
 
   _extraCss() {
     return `
-      /* ── Events sub-tabs (segmented control) ── */
-      .toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
-      .sub-tabs { display: inline-flex; gap: 4px; margin: 0; padding: 4px;
-                  background: var(--bg2); border: 1px solid var(--div); border-radius: 12px; }
-      .sub-tab { padding: 7px 16px; border: none; border-radius: 9px; background: transparent;
-                 color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
-                 transition: all .2s cubic-bezier(0.16, 1, 0.3, 1); }
-      .sub-tab:hover { color: var(--text); }
-      .sub-tab.active { background: var(--accent); color: #0f1923; box-shadow: 0 4px 12px rgba(20,184,166,.25); }
-
       /* ── Filters next to search ── */
       .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; }
       .filter-select { appearance: none; -webkit-appearance: none; min-width: 170px; padding: 8px 32px 8px 12px;
