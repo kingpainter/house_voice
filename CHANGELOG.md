@@ -1,3 +1,10 @@
+## [3.21.1] - 2026-11-28
+
+### Changed
+- Panel styling: the Events / Briefinger switch is a segmented control, the area and tag filters match the search field, and buttons, badges, briefing cards, habit suggestions, chips and the ordered event list use the panel's design tokens.
+- Area and tag filters are wrapped in a filter row under the search field.
+- Version bumped to 3.21.1 in all modules, `manifest.json`, the panel, the card, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.21.0] - 2026-11-28
 
 ### Added

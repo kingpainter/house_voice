@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.21.0
+// Version: 3.21.1
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.21.0";
+    this._version       = "3.21.1";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -484,13 +484,13 @@ class HouseVoicePanel extends HTMLElement {
     const tags = [...new Set(events.flatMap(e => e.tags || []))].sort();
     const areaOpts = areaIds.map(id => `<option value="${this._esc(id)}" ${this._filterArea === id ? "selected" : ""}>${this._esc(this._areaName(id))}</option>`).join("");
     const tagOpts = tags.map(t => `<option value="${this._esc(t)}" ${this._filterTag === t ? "selected" : ""}>#${this._esc(t)}</option>`).join("");
-    return `
-      <select class="input" id="filter-area" title="Filtrér på område">
+    return `<div class="filter-bar">
+      <select class="filter-select" id="filter-area" title="Filtrér på område">
         <option value="">Alle områder</option>${areaOpts}
       </select>
-      <select class="input" id="filter-tag" title="Filtrér på tag">
+      <select class="filter-select" id="filter-tag" title="Filtrér på tag">
         <option value="">Alle tags</option>${tagOpts}
-      </select>`;
+      </select></div>`;
   }
 
   _metaBadgesHTML(ev) {
@@ -1412,17 +1412,7 @@ class HouseVoicePanel extends HTMLElement {
     const isGroups   = this._tab === "groups";    const isHistory  = this._tab === "history";
 
     this.shadowRoot.innerHTML = `
-      <style>${this._css()}.sub-tabs{display:flex;gap:8px;margin:8px 0 12px}
-.sub-tab{padding:6px 12px;border-radius:8px;border:1px solid var(--divider-color,#ccc);background:transparent;cursor:pointer;color:inherit}
-.sub-tab.active{background:var(--primary-color,#03a9f4);color:#fff;border-color:transparent}
-.briefing-header{margin-bottom:10px}
-.briefing-card{padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid var(--divider-color,#ccc)}
-.briefing-card.disabled{opacity:.55}
-.card-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.comp-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
-.comp-btns button{margin-left:4px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.chip{padding:4px 8px;border-radius:12px;border:1px solid var(--divider-color,#ccc);background:transparent;cursor:pointer;color:inherit}
+      <style>${this._css()}${this._extraCss()}
 </style>
       <div class="panel">
 
@@ -1640,6 +1630,83 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   // ── CSS ────────────────────────────────────────────────────────────────────
+
+  _extraCss() {
+    return `
+      /* ── Events sub-tabs (segmented control) ── */
+      .sub-tabs { display: inline-flex; gap: 4px; margin: 14px 24px 16px; padding: 4px;
+                  background: var(--bg2); border: 1px solid var(--div); border-radius: 12px; }
+      .sub-tab { padding: 7px 16px; border: none; border-radius: 9px; background: transparent;
+                 color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+                 transition: all .2s cubic-bezier(0.16, 1, 0.3, 1); }
+      .sub-tab:hover { color: var(--text); }
+      .sub-tab.active { background: var(--accent); color: #0f1923; box-shadow: 0 4px 12px rgba(20,184,166,.25); }
+
+      /* ── Filters next to search ── */
+      .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+      .filter-select { appearance: none; -webkit-appearance: none; min-width: 170px; padding: 8px 32px 8px 12px;
+                       border-radius: 10px; border: 1px solid var(--div); background-color: var(--bg2); color: var(--text);
+                       font: inherit; font-size: 13px; cursor: pointer;
+                       background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%),
+                                         linear-gradient(135deg, var(--sub) 50%, transparent 50%);
+                       background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+                       background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+      .filter-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+
+      /* ── Badges for area and tags ── */
+      .badge-tag  { background: rgba(148,163,184,0.10); color: var(--sub); border: 1px solid var(--div); }
+      .badge-area { background: var(--accent-glow); color: var(--accent); border: 1px solid rgba(20,184,166,0.25); }
+
+      /* ── Buttons ── */
+      .btn-primary, .btn-secondary, .btn-small {
+        font: inherit; cursor: pointer; border-radius: 10px; transition: all .15s ease; }
+      .btn-primary { padding: 9px 16px; border: none; background: var(--accent); color: #0f1923;
+                     font-size: 13px; font-weight: 700; box-shadow: 0 4px 12px rgba(20,184,166,.2); }
+      .btn-primary:hover { opacity: .9; transform: translateY(-1px); }
+      .btn-secondary { padding: 9px 16px; background: transparent; color: var(--sub); border: 1px solid var(--div); font-size: 13px; }
+      .btn-secondary:hover { color: var(--text); border-color: var(--sub); }
+      .btn-small { padding: 6px 12px; font-size: 12px; font-weight: 600; background: rgba(148,163,184,0.08);
+                   color: var(--text); border: 1px solid var(--div); }
+      .btn-small:hover { border-color: var(--accent); color: var(--accent); }
+
+      /* ── Briefing header, cards and habit suggestions ── */
+      .briefing-header { margin: 0 24px 12px; }
+      .briefing-card { margin: 0 24px 12px; padding: 16px 18px; background: var(--bg2); border: 1px solid var(--div);
+                       border-radius: 14px; transition: border-color .2s ease, transform .2s ease; }
+      .briefing-card:hover { border-color: rgba(20,184,166,0.35); transform: translateY(-1px); }
+      .briefing-card.disabled { opacity: .5; }
+      .briefing-card strong { font-size: 15px; color: var(--text); margin-right: 6px; }
+      .briefing-card .hint { margin-top: 8px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
+      .card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+      .habits { margin: 0 24px 16px; padding: 14px 16px; border-radius: 14px;
+                background: rgba(20,184,166,0.05); border: 1px dashed rgba(20,184,166,0.3); }
+      .habits .briefing-card { margin: 10px 0 0; }
+      .habits .hint { font-size: 13px; color: var(--sub); }
+      .habits .hint strong { color: var(--accent); }
+
+      /* ── Hint text ── */
+      .hint { font-size: 12px; color: var(--sub); margin: 4px 0; line-height: 1.5; }
+      .hint-inline { font-size: 12px; color: var(--sub); }
+
+      /* ── Briefing form: chips, day picker and ordered event list ── */
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+      .chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 20px;
+              background: var(--bg2); border: 1px solid var(--div); color: var(--text); font-size: 12px;
+              cursor: pointer; transition: all .15s ease; }
+      .chip:hover { border-color: var(--accent); color: var(--accent); }
+      .chip input { accent-color: var(--accent); margin: 0; }
+      .comp-list { display: flex; flex-direction: column; gap: 6px; }
+      .comp-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px;
+                  border-radius: 10px; background: var(--bg2); border: 1px solid var(--div); font-size: 13px; color: var(--text); }
+      .comp-btns { display: flex; gap: 4px; }
+      .comp-btns button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--div);
+                          background: transparent; color: var(--sub); cursor: pointer; font-size: 13px; }
+      .comp-btns button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+      .comp-btns button:disabled { opacity: .3; cursor: default; }
+      .form-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px;
+                     border-top: 1px solid var(--div); }
+    `;
+  }
 
   _css() {
     return `

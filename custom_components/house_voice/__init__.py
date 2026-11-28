@@ -1,4 +1,4 @@
-# VERSION = "3.21.0"
+# VERSION = "3.21.1"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 

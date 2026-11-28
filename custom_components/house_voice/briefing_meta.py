@@ -1,4 +1,4 @@
-# VERSION = "3.21.0"
+# VERSION = "3.21.1"
 """Helpers for briefings: time-of-day slots, presence rules and validation."""
 
 from __future__ import annotations
