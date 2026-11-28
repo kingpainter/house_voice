@@ -121,6 +121,14 @@ function addTooltipToClass(root, className, tooltip) {
 }
 
 
+// Labels for area suggestions. Must match SUGGEST_LABEL in briefing_sources.py.
+const SUGGEST_LABEL = {
+  lock: "låse",
+  door: "døre/vinduer",
+  temperature: "temperatur",
+  humidity: "fugtighed",
+};
+
 class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
@@ -923,6 +931,15 @@ class HouseVoicePanel extends HTMLElement {
       return `<div class="source-row">${kindSel}${valueField}${modeSel}
         <button type="button" class="btn-small" data-sremove="${i}" title="Fjern kilde">✕</button></div>`;
     }).join("");
+    const usedAreas = new Set((d.sources || []).filter(s => s.kind === "area").map(s => s.value));
+    const suggestions = (this._srcSuggestions || []).filter(a => !usedAreas.has(a.area));
+    const suggestHTML = suggestions.length
+      ? `<div class="suggest-row"><span class="hint">Foreslåede områder:</span>${suggestions.map(a => `
+          <button type="button" class="chip sug" data-sugarea="${this._esc(a.area)}">
+            ＋ ${this._esc(this._areaName(a.area))}
+            <span class="hint-inline">${this._esc(this._countsText(a.counts))}${a.issues ? ` · ⚠ ${a.issues}` : ""}</span>
+          </button>`).join("")}</div>`
+      : "";
     const previewBox = d.preview
       ? `<div class="preview-box"><span class="hint">Sådan lyder den nu</span><p>${this._esc(d.preview)}</p></div>`
       : "";
@@ -971,6 +988,7 @@ class HouseVoicePanel extends HTMLElement {
               <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
               <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
               <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
+              ${suggestHTML}
               <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
               ${previewBox}
             </div>
@@ -1008,6 +1026,25 @@ class HouseVoicePanel extends HTMLElement {
     this._render();
   }
 
+  _countsText(counts) {
+    return Object.entries(counts)
+      .map(([group, n]) => `${n} ${SUGGEST_LABEL[group] || group}`)
+      .join(" · ");
+  }
+
+  async _loadSourceSuggestions() {
+    try {
+      const res = await this._hass.callWS({ type: "house_voice/suggest_sources" });
+      this._srcSuggestions = res.areas || [];
+    } catch (e) {
+      this._srcSuggestions = [];
+    }
+    if (this._bDraft) {
+      this._readBriefingDOM();
+      this._render();
+    }
+  }
+
   _openBriefing(id) {
     const b = id ? (this._briefings[id] || {}) : {};
     this._bDraft = {
@@ -1027,6 +1064,7 @@ class HouseVoicePanel extends HTMLElement {
       preview:     "",
     };
     this._render();
+    this._loadSourceSuggestions();
   }
 
   _closeBriefing() {
@@ -1581,6 +1619,11 @@ class HouseVoicePanel extends HTMLElement {
     root.getElementById("cancel-briefing")?.addEventListener("click", () => this._closeBriefing());
     root.getElementById("save-briefing")?.addEventListener("click", () => this._saveBriefing());
     root.getElementById("preview-briefing")?.addEventListener("click", () => this._previewBriefing());
+    root.querySelectorAll("[data-sugarea]").forEach(el => el.addEventListener("click", () => {
+      this._readBriefingDOM();
+      this._bDraft.sources.push({ kind: "area", value: el.dataset.sugarea, mode: "exceptions", thresholds: {} });
+      this._render();
+    }));
     root.getElementById("add-source")?.addEventListener("click", () => {
       this._readBriefingDOM();
       this._bDraft.sources.push({ kind: "area", value: this._firstAreaId(), mode: "exceptions", thresholds: {} });

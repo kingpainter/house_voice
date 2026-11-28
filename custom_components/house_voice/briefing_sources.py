@@ -191,3 +191,37 @@ def normalize_source(data: dict[str, Any]) -> dict[str, Any]:
     if "low" in clean and "high" in clean and clean["low"] > clean["high"]:
         raise ValueError("low threshold cannot be above high threshold")
     return {"kind": kind, "value": value, "mode": mode, "thresholds": clean}
+
+
+# Labels for suggestion counts, e.g. "2 låse · 1 dør".
+SUGGEST_LABEL = {
+    "lock": "låse",
+    "door": "døre/vinduer",
+    "temperature": "temperatur",
+    "humidity": "fugtighed",
+}
+
+
+def suggest_areas(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Summarise which areas have readable entities, most urgent first.
+
+    Each area gets a count per reader group and the number of entities that
+    currently need attention. Generic sensors are left out, since they are
+    noise without limits.
+    """
+    per_area: dict[str, dict[str, Any]] = {}
+    for entity in entities:
+        area = entity.get("area")
+        if not area:
+            continue
+        fact = read_entity(entity)
+        if fact is None or fact["group"] not in SUGGEST_LABEL:
+            continue
+        bucket = per_area.setdefault(area, {"area": area, "counts": {}, "issues": 0})
+        bucket["counts"][fact["group"]] = bucket["counts"].get(fact["group"], 0) + 1
+        if fact["status"] != STATUS_OK:
+            bucket["issues"] += 1
+    return sorted(
+        per_area.values(),
+        key=lambda b: (-b["issues"], -sum(b["counts"].values()), b["area"]),
+    )

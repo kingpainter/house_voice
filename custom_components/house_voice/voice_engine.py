@@ -496,7 +496,7 @@ class VoiceEngine:
         )
         return text
 
-    def _entity_snapshots(self) -> list[dict[str, Any]]:
+    def entity_snapshots(self) -> list[dict[str, Any]]:
         """Snapshot every HA state with its area and labels, for briefing sources."""
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
@@ -544,7 +544,7 @@ class VoiceEngine:
 
         sources = briefing.get("sources") or []
         if sources:
-            entities = self._entity_snapshots()
+            entities = self.entity_snapshots()
             for source in sources:
                 facts = build_facts([source], entities)
                 if facts:  # a source that matches nothing says nothing

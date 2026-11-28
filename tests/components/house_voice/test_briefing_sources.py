@@ -203,3 +203,38 @@ def test_briefing_limits_number_of_sources():
 def test_briefing_passes_bad_source_error_through():
     with pytest.raises(ValueError):
         normalize_briefing({**_BASE, "sources": [{"kind": "weather", "value": "x"}]})
+
+
+# ── Area suggestions ─────────────────────────────────────────────────────────
+
+from custom_components.house_voice.briefing_sources import suggest_areas  # noqa: E402
+
+
+def test_suggestions_put_areas_with_problems_first():
+    entities = [
+        _ent("lock.a", "locked", area="stue", name="A"),
+        _ent("lock.b", "unlocked", area="entre", name="B"),
+        _ent("binary_sensor.d", "on", area="entre", device_class="door", name="Døren"),
+    ]
+    areas = suggest_areas(entities)
+    assert [a["area"] for a in areas] == ["entre", "stue"]
+    assert areas[0]["issues"] == 2
+    assert areas[0]["counts"] == {"lock": 1, "door": 1}
+
+
+def test_suggestions_skip_generic_sensors_and_arealess_entities():
+    entities = [
+        _ent("sensor.batteri", "80", area="stue", unit="%", name="Batteri"),
+        _ent("lock.x", "locked", area=None, name="X"),
+    ]
+    assert suggest_areas(entities) == []
+
+
+def test_suggestions_count_temperature_and_humidity():
+    entities = [
+        _ent("sensor.t", "21", area="bad", device_class="temperature", unit="°C", name="T"),
+        _ent("sensor.h", "55", area="bad", device_class="humidity", unit="%", name="H"),
+    ]
+    [area] = suggest_areas(entities)
+    assert area["counts"] == {"temperature": 1, "humidity": 1}
+    assert area["issues"] == 0

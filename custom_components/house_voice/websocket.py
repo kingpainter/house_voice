@@ -28,6 +28,7 @@ except ImportError:
 
 from .const import DOMAIN, PRIORITIES
 from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants
+from .briefing_sources import suggest_areas
 from .briefing_meta import normalize_briefing
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_delete_briefing)
     websocket_api.async_register_command(hass, ws_run_briefing)
     websocket_api.async_register_command(hass, ws_preview_briefing)
+    websocket_api.async_register_command(hass, ws_suggest_sources)
     websocket_api.async_register_command(hass, ws_get_habit_suggestions)
     websocket_api.async_register_command(hass, ws_dismiss_habit)
     websocket_api.async_register_command(hass, ws_acknowledge)
@@ -818,6 +820,21 @@ async def ws_preview_briefing(
 
     text = engine.compose_briefing(briefing, preview=True)
     connection.send_result(msg["id"], {"text": text, "empty": not text})
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/suggest_sources"})
+@websocket_api.async_response
+async def ws_suggest_sources(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return areas that have readable entities, most urgent first."""
+    engine = _get_engine(hass)
+    if engine is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not ready")
+        return
+    connection.send_result(msg["id"], {"areas": suggest_areas(engine.entity_snapshots())})
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_habit_suggestions"})
