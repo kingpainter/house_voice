@@ -1,3 +1,15 @@
+## [3.16.0] - 2026-11-28
+
+### Removed
+- Analytics dashboard: the Analyse tab, `house_voice/get_analytics_statistics`, `house_voice/get_step_analytics`, `house_voice/get_execution_timeline`, and `analytics.py`
+- Storage methods used only by analytics (`get_statistics`, `get_step_analytics`, `get_timeline`)
+- Dead chain-versioning code in storage (`get_version`, `list_versions`, `async_save_version`, `async_rollback_to_version`)
+- Unused `STORAGE_ANALYTICS_KEY` constant and the analytics CSS and translations
+
+### Changed
+- Execution history (History tab) is unchanged
+- Version bumped to 3.16.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.15.0] - 2026-11-28
 
 ### Added

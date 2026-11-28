@@ -1,8 +1,8 @@
 # House Voice — WebSocket API Documentation
 
-**Version:** 3.15.0  
+**Version:** 3.16.0  
 **Last Updated:** 2026-09-26  
-**Scope:** All 18 core WebSocket commands for the House Voice sidebar panel
+**Scope:** All 15 core WebSocket commands for the House Voice sidebar panel
 
 ---
 
@@ -23,7 +23,6 @@ hass.connection.subscribeMessage(
 - **Groups Management** (3 commands) — Manage speaker groups
 - **Conditions Library** (3 commands) — Manage conditional playback rules
 - **History Viewer** (2 commands) — Query and filter execution history
-- **Analytics Dashboard** (3 commands) — Aggregated statistics and performance metrics
 - **Media Players** (1 command) — List available speakers
 - **Execution History** (1 command) — List execution records
 
@@ -205,44 +204,9 @@ Retrieve full details of a single execution record.
 
 ---
 
-## 6. Analytics Dashboard
+## 6. Media Players
 
-### 6.1 `house_voice/get_analytics_statistics`
-
-Retrieve aggregated performance statistics.
-
-**Type:** Query
-
-**Parameters:** `start_date`, `end_date` (optional, string)
-
----
-
-### 6.2 `house_voice/get_step_analytics`
-
-Retrieve top-10 analytics for individual steps.
-
-**Type:** Query
-
-**Parameters:** `start_date`, `end_date` (optional, string)
-
----
-
-### 6.3 `house_voice/get_execution_timeline`
-
-Retrieve execution records for visualization.
-
-**Type:** Query
-
-**Parameters:**
-| Parameter | Type | Required | Default |
-|-----------|------|----------|---------|
-| `limit` | int | No | 50 |
-
----
-
-## 7. Media Players
-
-### 7.1 `house_voice/get_media_players`
+### 6.1 `house_voice/get_media_players`
 
 Retrieve all available media_player entities.
 
@@ -250,9 +214,9 @@ Retrieve all available media_player entities.
 
 ---
 
-## 8. Execution History
+## 7. Execution History
 
-### 8.1 `house_voice/list_execution_history`
+### 7.1 `house_voice/list_execution_history`
 
 List execution history records.
 
@@ -260,7 +224,7 @@ List execution history records.
 
 ---
 
-## 9. Error Handling
+## 8. Error Handling
 
 All commands return errors in this format:
 
@@ -284,7 +248,7 @@ All commands return errors in this format:
 
 ---
 
-## 10. Best Practices
+## 9. Best Practices
 
 1. Always validate responses — Check `error` property before accessing data
 2. Handle async commands — They may take longer than queries
@@ -295,6 +259,7 @@ All commands return errors in this format:
 ---
 
 **Version History:**
+- 3.16.0 (2026-11-28) — Analytics removed: `get_analytics_statistics`, `get_step_analytics` and `get_execution_timeline` are gone
 - 3.15.0 (2026-11-28) — Bus events and API docs (`docs/api/`); no command changes
 - 3.14.0 (2026-11-28) — Chain feature removed: `get_chain_performance` removed, `chain_id` dropped from history and timeline
 - 3.13.0 (2026-09-26) — Phase 9 analytics commands added

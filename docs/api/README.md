@@ -1,6 +1,6 @@
 # House Voice – API
 
-**Version:** 3.15.0 | **Last Updated:** 2026-11-28
+**Version:** 3.16.0 | **Last Updated:** 2026-11-28
 
 Three ways to use House Voice from other code:
 

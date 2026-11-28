@@ -1,6 +1,6 @@
 # House Voice — Features & User Guide
 
-**Version:** 3.15.0  
+**Version:** 3.16.0  
 **Last Updated:** 2026-11-28
 
 ---
@@ -12,7 +12,7 @@ House Voice is a centralized TTS (Text-to-Speech) management system for Home Ass
 - **Define Events** — Store reusable voice messages with speaker preferences
 - **Create Groups** — Bundle speakers into zones (bedroom, downstairs, etc.)
 - **Set Conditions** — Add rules for playback (only if home, not sleeping, etc.)
-- **Manage History** — View all TTS executions with logs and analytics
+- **Manage History** — View all TTS executions with logs
 
 ---
 
@@ -159,27 +159,7 @@ Click download icon on any execution to get JSON export.
 
 ---
 
-## 8. Analytics Dashboard
-
-### Available Metrics
-
-**Overall Statistics:**
-- Total executions
-- Success rate
-- Average duration
-
-**Step Analytics:**
-- Top-10 failing steps
-- Slowest steps
-- Most-used steps
-
-**Timeline:**
-- Gantt chart visualization
-- Execution history
-
----
-
-## 9. Getting Started
+## 8. Getting Started
 
 ### Step 1: Create Your First Event
 
@@ -213,7 +193,7 @@ Check **History** tab to see if event played or if blocked.
 
 ---
 
-## 10. Services
+## 9. Services
 
 ### `house_voice.say`
 
@@ -242,7 +222,7 @@ data:
 
 ---
 
-## 11. Troubleshooting
+## 10. Troubleshooting
 
 | Issue | Cause | Solution |
 |-------|-------|----------|
@@ -254,4 +234,4 @@ data:
 
 ---
 
-**Version:** 3.15.0 | **Last Updated:** 2026-11-28
+**Version:** 3.16.0 | **Last Updated:** 2026-11-28

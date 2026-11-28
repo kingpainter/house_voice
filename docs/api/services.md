@@ -1,6 +1,6 @@
 # House Voice – Services
 
-**Version:** 3.15.0 | **Last Updated:** 2026-11-28
+**Version:** 3.16.0 | **Last Updated:** 2026-11-28
 
 House Voice registers five Home Assistant services under the `house_voice` domain. They can be called from automations, scripts, the Developer Tools, or from any external program through the Home Assistant REST API (`POST /api/services/house_voice/<service>`) with a long-lived access token.
 

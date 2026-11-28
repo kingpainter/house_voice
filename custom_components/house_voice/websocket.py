@@ -1,4 +1,4 @@
-# VERSION = "3.15.0"
+# VERSION = "3.16.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -53,10 +53,6 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_query_executions)
     websocket_api.async_register_command(hass, ws_get_execution_detail)
     
-    # Phase 9: Advanced Analytics Dashboard
-    websocket_api.async_register_command(hass, ws_get_analytics_statistics)
-    websocket_api.async_register_command(hass, ws_get_step_analytics)
-    websocket_api.async_register_command(hass, ws_get_execution_timeline)
     
     _LOGGER.info("House Voice WebSocket API registered")
 
@@ -636,129 +632,4 @@ def ws_get_execution_detail(
         _LOGGER.debug("House Voice: returned execution detail for %s", exec_id)
     except Exception as err:
         _LOGGER.exception("House Voice WS error (get_execution_detail)")
-        connection.send_error(msg["id"], "unknown_error", str(err))
-
-
-# ── PHASE 9: Advanced Analytics Dashboard ──────────────────────────────────────
-
-@websocket_api.websocket_command({
-    "type":                      f"{DOMAIN}/get_analytics_statistics",
-    vol.Optional("chain_id"):    str,
-    vol.Optional("start_date"):  str,
-    vol.Optional("end_date"):    str,
-})
-@callback
-def ws_get_analytics_statistics(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any]
-) -> None:
-    """Get comprehensive statistics for execution history.
-    
-    Returns:
-    {
-        "total_executions": int,
-        "success_count": int,
-        "failed_executions": int,
-        "success_rate": float,
-        "avg_duration_seconds": float
-    }
-    """
-    try:
-        from .analytics import HouseVoiceAnalytics
-        
-        history = _get_execution_history(hass)
-        if not history:
-            connection.send_error(msg["id"], "not_ready", "Execution history not ready")
-            return
-        
-        analytics = HouseVoiceAnalytics(history)
-        stats = analytics.get_statistics(
-            chain_id=msg.get("chain_id"),
-            start_date=msg.get("start_date"),
-            end_date=msg.get("end_date")
-        )
-        
-        connection.send_result(msg["id"], stats)
-        _LOGGER.debug("House Voice: returned analytics statistics")
-    except Exception as err:
-        _LOGGER.exception("House Voice WS error (get_analytics_statistics)")
-        connection.send_error(msg["id"], "unknown_error", str(err))
-
-
-@websocket_api.websocket_command({
-    "type":                      f"{DOMAIN}/get_step_analytics",
-    vol.Optional("start_date"):  str,
-    vol.Optional("end_date"):    str,
-})
-@callback
-def ws_get_step_analytics(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any]
-) -> None:
-    """Get step-level performance analytics.
-    
-    Returns:
-    {
-        "top_failing_steps": [{step_name, failure_rate, failures}],
-        "slowest_steps": [{step_name, avg_duration_seconds, executions}],
-        "most_used_steps": [{step_name, executions}],
-        "step_type_distribution": {step_type: count}
-    }
-    """
-    try:
-        from .analytics import HouseVoiceAnalytics
-        
-        history = _get_execution_history(hass)
-        if not history:
-            connection.send_error(msg["id"], "not_ready", "Execution history not ready")
-            return
-        
-        analytics = HouseVoiceAnalytics(history)
-        analytics_data = analytics.get_step_analytics(
-            start_date=msg.get("start_date"),
-            end_date=msg.get("end_date")
-        )
-        
-        connection.send_result(msg["id"], analytics_data)
-        _LOGGER.debug("House Voice: returned step analytics")
-    except Exception as err:
-        _LOGGER.exception("House Voice WS error (get_step_analytics)")
-        connection.send_error(msg["id"], "unknown_error", str(err))
-
-
-@websocket_api.websocket_command({
-    "type":                      f"{DOMAIN}/get_execution_timeline",
-    vol.Optional("chain_id"):    str,
-    vol.Optional("limit"):       int,
-})
-@callback
-def ws_get_execution_timeline(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any]
-) -> None:
-    """Get Gantt chart data for execution timeline visualization.
-    
-    Returns: [{exec_id, started, finished, duration_seconds, status, step_count}]
-    """
-    try:
-        from .analytics import HouseVoiceAnalytics
-        
-        history = _get_execution_history(hass)
-        if not history:
-            connection.send_error(msg["id"], "not_ready", "Execution history not ready")
-            return
-        
-        analytics = HouseVoiceAnalytics(history)
-        timeline = analytics.get_execution_timeline(
-            chain_id=msg.get("chain_id"),
-            limit=msg.get("limit", 20)
-        )
-        
-        connection.send_result(msg["id"], timeline)
-        _LOGGER.debug("House Voice: returned execution timeline for %s", msg.get("chain_id"))
-    except Exception as err:
-        _LOGGER.exception("House Voice WS error (get_execution_timeline)")
         connection.send_error(msg["id"], "unknown_error", str(err))

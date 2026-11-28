@@ -1,6 +1,6 @@
 # House Voice – Bus events
 
-**Version:** 3.15.0 | **Last Updated:** 2026-11-28
+**Version:** 3.16.0 | **Last Updated:** 2026-11-28
 
 House Voice fires four events on the Home Assistant event bus. Use them in automations or other integrations to react to announcements without polling.
 
@@ -13,7 +13,7 @@ Machine-readable payload schemas: [`events.schema.json`](events.schema.json).
 | `house_voice_say_started` | Just before UltraTTS starts playing a message | Dim lights, pause music |
 | `house_voice_say_finished` | After UltraTTS finishes without error | Resume music, log playback |
 | `house_voice_say_failed` | UltraTTS raised an error | Notify, log, fallback announcement |
-| `house_voice_say_skipped` | A message was not spoken (spam, quiet hours, condition) | Analytics, debugging |
+| `house_voice_say_skipped` | A message was not spoken (spam, quiet hours, condition) | Logging, debugging |
 
 Events are fired per message. A `say` or `say_text` call that is queued fires `started` and `finished` (or `failed`) when the queue worker plays it.
 
