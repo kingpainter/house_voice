@@ -6,9 +6,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .briefing_sources import normalize_source
+
 SLOTS = ("morning", "midday", "evening")
 PRESENCE_MODES = ("always", "anyone_home", "nobody_home")
 MAX_COMPONENTS = 20
+MAX_SOURCES = 10
 MAX_NAME_LENGTH = 100
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -46,10 +49,20 @@ def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
     for item in data.get("components", []) or []:
         if isinstance(item, str) and item and item not in components:
             components.append(item)
-    if not components:
-        raise ValueError("at least one event is required")
     if len(components) > MAX_COMPONENTS:
         raise ValueError(f"a briefing can contain at most {MAX_COMPONENTS} events")
+
+    sources_raw = data.get("sources", []) or []
+    if not isinstance(sources_raw, list):
+        raise ValueError("sources must be a list")
+    if len(sources_raw) > MAX_SOURCES:
+        raise ValueError(f"a briefing can contain at most {MAX_SOURCES} sources")
+    if any(not isinstance(item, dict) for item in sources_raw):
+        raise ValueError("each source must be an object")
+    sources = [normalize_source(item) for item in sources_raw]
+
+    if not components and not sources:
+        raise ValueError("at least one event or source is required")
 
     weekdays_raw = data.get("weekdays", []) or []
     if not isinstance(weekdays_raw, list) or any(
@@ -67,6 +80,7 @@ def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
         "presence":   presence,
         "speakers":   speakers,
         "components": components,
+        "sources":    sources,
         "volume":     round(volume, 2),
         "enabled":    bool(data.get("enabled", True)),
         "weekdays":   weekdays,

@@ -164,3 +164,42 @@ def test_normalize_source_accepts_valid_source():
 def test_normalize_source_rejects_bad_input(bad):
     with pytest.raises(ValueError):
         normalize_source(bad)
+
+
+# ── Briefing model with sources ──────────────────────────────────────────────
+
+from custom_components.house_voice.briefing_meta import MAX_SOURCES, normalize_briefing  # noqa: E402
+
+_BASE = {"name": "Morgen", "speakers": ["media_player.stue"]}
+
+
+def test_briefing_accepts_sources_without_events():
+    data = normalize_briefing({**_BASE, "sources": [{"kind": "tag", "value": "låse"}]})
+    assert data["components"] == []
+    assert data["sources"] == [{"kind": "tag", "value": "låse", "mode": "exceptions", "thresholds": {}}]
+
+
+def test_briefing_mixes_events_and_sources():
+    data = normalize_briefing({**_BASE, "components": ["fridge_open"], "sources": [{"kind": "domain", "value": "lock"}]})
+    assert data["components"] == ["fridge_open"] and len(data["sources"]) == 1
+
+
+def test_briefing_needs_an_event_or_a_source():
+    with pytest.raises(ValueError):
+        normalize_briefing({**_BASE})
+
+
+def test_briefing_rejects_non_object_source():
+    with pytest.raises(ValueError):
+        normalize_briefing({**_BASE, "sources": ["låse"]})
+
+
+def test_briefing_limits_number_of_sources():
+    many = [{"kind": "tag", "value": f"t{i}"} for i in range(MAX_SOURCES + 1)]
+    with pytest.raises(ValueError):
+        normalize_briefing({**_BASE, "sources": many})
+
+
+def test_briefing_passes_bad_source_error_through():
+    with pytest.raises(ValueError):
+        normalize_briefing({**_BASE, "sources": [{"kind": "weather", "value": "x"}]})

@@ -51,6 +51,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_briefing)
     websocket_api.async_register_command(hass, ws_delete_briefing)
     websocket_api.async_register_command(hass, ws_run_briefing)
+    websocket_api.async_register_command(hass, ws_preview_briefing)
     websocket_api.async_register_command(hass, ws_get_habit_suggestions)
     websocket_api.async_register_command(hass, ws_dismiss_habit)
     websocket_api.async_register_command(hass, ws_acknowledge)
@@ -688,6 +689,7 @@ async def ws_list_briefings(
     vol.Optional("presence", default="always"): str,
     vol.Optional("speakers", default=[]):    list,
     vol.Optional("components", default=[]):  list,
+    vol.Optional("sources", default=[]):     list,
     vol.Optional("volume", default=0.35):    vol.Coerce(float),
     vol.Optional("enabled", default=True):   bool,
     vol.Optional("weekdays", default=[]):    list,
@@ -774,6 +776,48 @@ def _get_habits(hass: HomeAssistant) -> Any | None:
     """Return habits storage or None."""
     entry = _get_entry(hass)
     return getattr(entry.runtime_data, "habits", None) if entry else None
+
+
+@websocket_api.websocket_command({
+    "type":                                       f"{DOMAIN}/preview_briefing",
+    vol.Optional("name", default="Forhåndsvisning"): str,
+    vol.Optional("components", default=[]):      list,
+    vol.Optional("sources", default=[]):         list,
+    vol.Optional("speakers", default=[]):        list,
+    vol.Optional("slot", default="morning"):     str,
+    vol.Optional("time", default="07:00"):       str,
+    vol.Optional("presence", default="always"):  str,
+    vol.Optional("weekdays", default=[]):        list,
+    vol.Optional("volume", default=0.35):        vol.Coerce(float),
+})
+@websocket_api.async_response
+async def ws_preview_briefing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the text a briefing would speak right now, without speaking it.
+
+    The draft does not need to be saved, and it does not need speakers.
+    """
+    engine = _get_engine(hass)
+    if engine is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not ready")
+        return
+
+    data = {
+        **msg,
+        "name": msg.get("name") or "Forhåndsvisning",
+        "speakers": msg.get("speakers") or ["preview"],
+    }
+    try:
+        briefing = normalize_briefing(data)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_input", str(err))
+        return
+
+    text = engine.compose_briefing(briefing, preview=True)
+    connection.send_result(msg["id"], {"text": text, "empty": not text})
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_habit_suggestions"})

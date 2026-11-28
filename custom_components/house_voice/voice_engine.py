@@ -33,6 +33,7 @@ except ImportError:
             self.translation_domain = translation_domain
             self._extra_kwargs = kwargs
 from homeassistant.helpers.template import Template, TemplateError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
@@ -52,6 +53,7 @@ from .const import (
     HISTORY_MAX_ENTRIES,
 )
 from .briefing_meta import build_ai_prompt, join_parts, presence_allows
+from .briefing_sources import build_facts, compose
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
@@ -494,11 +496,35 @@ class VoiceEngine:
         )
         return text
 
-    def compose_briefing(self, briefing: dict) -> str:
-        """Build the briefing text from its component events, in order.
+    def _entity_snapshots(self) -> list[dict[str, Any]]:
+        """Snapshot every HA state with its area and labels, for briefing sources."""
+        ent_reg = er.async_get(self.hass)
+        dev_reg = dr.async_get(self.hass)
+        snapshots: list[dict[str, Any]] = []
+        for state in self.hass.states.async_all():
+            entry = ent_reg.async_get(state.entity_id)
+            area_id = entry.area_id if entry else None
+            if not area_id and entry and entry.device_id:
+                device = dev_reg.async_get(entry.device_id)
+                area_id = device.area_id if device else None
+            snapshots.append({
+                "entity_id": state.entity_id,
+                "name": state.attributes.get("friendly_name") or state.entity_id,
+                "state": state.state,
+                "unit": state.attributes.get("unit_of_measurement"),
+                "device_class": state.attributes.get("device_class"),
+                "area": area_id,
+                "tags": list(entry.labels) if entry else [],
+            })
+        return snapshots
+
+    def compose_briefing(self, briefing: dict, preview: bool = False) -> str:
+        """Build the briefing text: component events in order, then sources.
 
         Events whose conditions are not met are left out. Each event's message
-        is picked from its variants and rendered as a template.
+        is picked from its variants and rendered as a template. Each source is
+        read from the current entity states. A preview does not change the
+        variant rotation.
         """
         parts: list[str] = []
         for event_id in briefing.get("components", []):
@@ -512,8 +538,17 @@ class VoiceEngine:
             variants = [v for v in event.get("variants", []) if isinstance(v, str) and v.strip()]
             if variants:
                 message = pick_variant([message, *variants], self._last_variant.get(event_id))
-                self._last_variant[event_id] = message
+                if not preview:
+                    self._last_variant[event_id] = message
             parts.append(self._render_template(message, event_id))
+
+        sources = briefing.get("sources") or []
+        if sources:
+            entities = self._entity_snapshots()
+            for source in sources:
+                facts = build_facts([source], entities)
+                if facts:  # a source that matches nothing says nothing
+                    parts.append(compose(facts, source.get("mode", "exceptions")))
         return join_parts(parts)
 
     async def _on_state_changed(self, event: Any) -> None:
