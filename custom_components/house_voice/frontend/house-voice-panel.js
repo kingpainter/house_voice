@@ -836,16 +836,19 @@ class HouseVoicePanel extends HTMLElement {
 
   // ── Condition library section (events tab) ─────────────────────────────────
 
-  _eventsSubHTML() {
-    const tabs = `
+  _subTabsHTML() {
+    return `
       <div class="sub-tabs">
         <button class="sub-tab ${this._eventsSub === "events" ? "active" : ""}" data-sub="events">📋 Hændelser</button>
         <button class="sub-tab ${this._eventsSub === "briefings" ? "active" : ""}" data-sub="briefings">🌅 Briefinger</button>
       </div>`;
+  }
+
+  _eventsSubHTML() {
     const body = this._eventsSub === "briefings"
       ? this._briefingsHTML()
       : this._eventListHTML() + this._condLibHTML();
-    return this._pendingHTML() + tabs + body;
+    return this._pendingHTML() + body;
   }
 
   _briefingsHTML() {
@@ -1451,12 +1454,16 @@ class HouseVoicePanel extends HTMLElement {
         </div>
 
         <div class="panel-scroll">
-          ${isEvents && this._eventsSub === "events" ? `
+          ${isEvents ? `
             <div class="searchbar">
+              ${this._eventsSub === "events" ? `
               <input class="search-input" id="search-input" type="search"
                 placeholder="🔍 Søg på event ID, besked eller tag..."
-                value="${this._esc(this._searchQuery)}">
-              ${this._filterBarHTML()}
+                value="${this._esc(this._searchQuery)}">` : ""}
+              <div class="toolbar-row">
+                ${this._subTabsHTML()}
+                ${this._eventsSub === "events" ? this._filterBarHTML() : ""}
+              </div>
             </div>
           ` : ""}
 
@@ -1634,7 +1641,8 @@ class HouseVoicePanel extends HTMLElement {
   _extraCss() {
     return `
       /* ── Events sub-tabs (segmented control) ── */
-      .sub-tabs { display: inline-flex; gap: 4px; margin: 14px 24px 16px; padding: 4px;
+      .toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+      .sub-tabs { display: inline-flex; gap: 4px; margin: 0; padding: 4px;
                   background: var(--bg2); border: 1px solid var(--div); border-radius: 12px; }
       .sub-tab { padding: 7px 16px; border: none; border-radius: 9px; background: transparent;
                  color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
@@ -1643,7 +1651,7 @@ class HouseVoicePanel extends HTMLElement {
       .sub-tab.active { background: var(--accent); color: #0f1923; box-shadow: 0 4px 12px rgba(20,184,166,.25); }
 
       /* ── Filters next to search ── */
-      .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+      .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; }
       .filter-select { appearance: none; -webkit-appearance: none; min-width: 170px; padding: 8px 32px 8px 12px;
                        border-radius: 10px; border: 1px solid var(--div); background-color: var(--bg2); color: var(--text);
                        font: inherit; font-size: 13px; cursor: pointer;
@@ -1670,15 +1678,15 @@ class HouseVoicePanel extends HTMLElement {
       .btn-small:hover { border-color: var(--accent); color: var(--accent); }
 
       /* ── Briefing header, cards and habit suggestions ── */
-      .briefing-header { margin: 0 24px 12px; }
-      .briefing-card { margin: 0 24px 12px; padding: 16px 18px; background: var(--bg2); border: 1px solid var(--div);
+      .briefing-header { margin: 0 0 4px; }
+      .briefing-card { margin: 0; padding: 16px 18px; background: var(--bg2); border: 1px solid var(--div);
                        border-radius: 14px; transition: border-color .2s ease, transform .2s ease; }
       .briefing-card:hover { border-color: rgba(20,184,166,0.35); transform: translateY(-1px); }
       .briefing-card.disabled { opacity: .5; }
       .briefing-card strong { font-size: 15px; color: var(--text); margin-right: 6px; }
       .briefing-card .hint { margin-top: 8px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
       .card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-      .habits { margin: 0 24px 16px; padding: 14px 16px; border-radius: 14px;
+      .habits { margin: 0; padding: 14px 16px; border-radius: 14px;
                 background: rgba(20,184,166,0.05); border: 1px dashed rgba(20,184,166,0.3); }
       .habits .briefing-card { margin: 10px 0 0; }
       .habits .hint { font-size: 13px; color: var(--sub); }
