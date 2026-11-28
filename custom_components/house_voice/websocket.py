@@ -539,7 +539,11 @@ def _transform_execution_for_panel(execution: dict) -> dict:
         return execution  # Return as-is if transformation fails
 
 
-@websocket_api.websocket_command({"type": f"{DOMAIN}/list_execution_history"})
+@websocket_api.websocket_command({
+    "type":                                  f"{DOMAIN}/list_execution_history",
+    vol.Optional("chain_id"):                str,
+    vol.Optional("limit", default=50):       vol.All(int, vol.Range(min=1, max=500)),
+})
 @callback
 def ws_list_execution_history(
     hass: HomeAssistant,
@@ -573,7 +577,15 @@ def ws_list_execution_history(
 # PHASE 7 WEBSOCKET COMMANDS: Versioning, Batch, Parallel, Conditions
 # ============================================================================
 
-@websocket_api.websocket_command({"type": f"{DOMAIN}/query_executions"})
+@websocket_api.websocket_command({
+    "type":                                     f"{DOMAIN}/query_executions",
+    vol.Optional("chain_id"):                   str,
+    vol.Optional("status"):                     str,
+    vol.Optional("start_date"):                 str,
+    vol.Optional("end_date"):                   str,
+    vol.Optional("search_text"):                str,
+    vol.Optional("limit", default=50):          vol.All(int, vol.Range(min=1, max=500)),
+})
 @callback
 def ws_query_executions(
     hass: HomeAssistant,
@@ -621,7 +633,10 @@ def ws_query_executions(
         _LOGGER.exception("House Voice WS error (query_executions)")
         connection.send_error(msg["id"], "unknown_error", str(err))
 
-@websocket_api.websocket_command({"type": f"{DOMAIN}/get_execution_detail"})
+@websocket_api.websocket_command({
+    "type":                       f"{DOMAIN}/get_execution_detail",
+    vol.Required("exec_id"):      str,
+})
 @callback
 def ws_get_execution_detail(
     hass: HomeAssistant,
