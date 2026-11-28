@@ -933,9 +933,10 @@ class HouseVoicePanel extends HTMLElement {
       } else if (src.kind === "domain") {
         valueField = `<select class="s-value input">${domainChoices.map(v =>
           `<option value="${v}" ${src.value === v ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+      } else if (src.kind === "tag") {
+        valueField = `<input class="s-value input" type="text" list="hv-tags" value="${this._esc(src.value || "")}" placeholder="skriv eller vælg tag">`;
       } else {
-        const hint = src.kind === "tag" ? "f.eks. låse" : "f.eks. lock.hoved";
-        valueField = `<input class="s-value input" type="text" value="${this._esc(src.value || "")}" placeholder="${hint}">`;
+        valueField = `<input class="s-value input" type="text" list="hv-entities" value="${this._esc(src.value || "")}" placeholder="søg på navn eller enheds-ID">`;
       }
       const modeSel = `<select class="s-mode input">
         <option value="exceptions" ${src.mode !== "full" ? "selected" : ""}>Kun afvigelser</option>
@@ -1001,7 +1002,10 @@ class HouseVoicePanel extends HTMLElement {
               <div class="field">
                 <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
                 <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
-                <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
+                <div class="src-actions">
+                  <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
+                  <button type="button" class="btn-small" data-preset="locks">⚡ Låse og døre</button>
+                </div>
                 ${suggestHTML}
                 <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
                 ${previewBox}
@@ -1032,6 +1036,8 @@ class HouseVoicePanel extends HTMLElement {
               </div>
             </section>
 
+            <datalist id="hv-entities">${this._entityOptionsHTML()}</datalist>
+            <datalist id="hv-tags">${this._tagOptionsHTML()}</datalist>
           </div>
           <div class="form-footer">
             <button class="btn-secondary" id="preview-briefing">👁 Forhåndsvis</button>
@@ -1054,6 +1060,31 @@ class HouseVoicePanel extends HTMLElement {
       this._notify(`Fejl ved indlæsning af briefinger: ${e.message || e}`, "error");
     }
     this._render();
+  }
+
+  // Entities the user can pick from: friendly name in the list, entity_id as value.
+  _entityOptionsHTML() {
+    const domains = ["lock", "binary_sensor", "sensor"];
+    return Object.values(this._hass?.states || {})
+      .filter(st => domains.includes(st.entity_id.split(".", 1)[0]))
+      .map(st => ({ id: st.entity_id, name: st.attributes?.friendly_name || st.entity_id }))
+      .sort((a, b) => a.name.localeCompare(b.name, "da"))
+      .map(e => `<option value="${this._esc(e.id)}">${this._esc(e.name)}</option>`)
+      .join("");
+  }
+
+  _tagOptionsHTML() {
+    const tags = [...new Set(Object.values(this._events).flatMap(ev => ev.tags || []))].sort();
+    return tags.map(t => `<option value="${this._esc(t)}"></option>`).join("");
+  }
+
+  // Accept a friendly name as well as an entity_id. Unknown text is returned unchanged.
+  _resolveEntityValue(value) {
+    if (!value || value.includes(".")) return value;
+    const wanted = value.toLowerCase();
+    const match = Object.values(this._hass?.states || {}).find(st =>
+      (st.attributes?.friendly_name || "").toLowerCase() === wanted);
+    return match ? match.entity_id : value;
   }
 
   _countsText(counts) {
@@ -1118,7 +1149,7 @@ class HouseVoicePanel extends HTMLElement {
     d.use_ai   = q(".b-ai")?.checked ?? d.use_ai;
     d.sources  = [...root.querySelectorAll(".briefing-form .source-row")].map((row, i) => ({
       kind:       row.querySelector(".s-kind")?.value ?? "area",
-      value:      (row.querySelector(".s-value")?.value ?? "").trim(),
+      value:      this._resolveEntityValue((row.querySelector(".s-value")?.value ?? "").trim()),
       mode:       row.querySelector(".s-mode")?.value ?? "exceptions",
       thresholds: (d.sources?.[i]?.thresholds) || {},
     }));
@@ -1647,6 +1678,18 @@ class HouseVoicePanel extends HTMLElement {
       this._bDraft.sources.push({ kind: "area", value: el.dataset.sugarea, mode: "exceptions", thresholds: {} });
       this._render();
     }));
+    root.querySelectorAll("[data-preset]").forEach(el => el.addEventListener("click", () => {
+      this._readBriefingDOM();
+      const presets = {
+        locks: [{ kind: "domain", value: "lock" }, { kind: "domain", value: "binary_sensor" }],
+      };
+      for (const src of presets[el.dataset.preset] || []) {
+        if (!this._bDraft.sources.some(x => x.kind === src.kind && x.value === src.value)) {
+          this._bDraft.sources.push({ ...src, mode: "exceptions", thresholds: {} });
+        }
+      }
+      this._render();
+    }));
     root.getElementById("add-source")?.addEventListener("click", () => {
       this._readBriefingDOM();
       this._bDraft.sources.push({ kind: "area", value: this._firstAreaId(), mode: "exceptions", thresholds: {} });
@@ -1882,6 +1925,7 @@ class HouseVoicePanel extends HTMLElement {
       .bstep-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f1923;
                    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
       .bgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .src-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
       .bgrid2 .bfull { grid-column: 1 / -1; }
       .inline-pair { display: flex; gap: 8px; }
       @media (max-width: 600px) {
