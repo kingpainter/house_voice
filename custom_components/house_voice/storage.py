@@ -1,4 +1,4 @@
-# VERSION = "3.18.0"
+# VERSION = "3.19.0"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
@@ -46,6 +46,9 @@ class HouseVoiceStorage:
         return self.data.get(event_id)
 
 
+from .const import STORAGE_BRIEFINGS_KEY  # noqa: E402
+
+
 class HouseVoiceConditions:
     """Storage wrapper for the condition library (house_voice_conditions).
 
@@ -88,6 +91,52 @@ class HouseVoiceConditions:
     def get_condition(self, condition_id: str) -> dict | None:
         """Return condition data for the given ID, or None if not found."""
         return self.data.get(condition_id)
+
+
+class HouseVoiceBriefings:
+    """Storage wrapper for briefings (house_voice_briefings).
+
+    A briefing is spoken at a set time of day. Its text is composed from the
+    events listed in `components`, in order. `last_run` (YYYY-MM-DD) makes a
+    scheduled briefing run at most once per day.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.store: Store = Store(hass, STORAGE_VERSION, STORAGE_BRIEFINGS_KEY)
+        self.data: dict[str, dict] = {}
+
+    async def async_load(self) -> dict[str, dict]:
+        """Load stored briefings from disk. Returns empty dict if no data exists."""
+        data = await self.store.async_load()
+        self.data = data if isinstance(data, dict) else {}
+        return self.data
+
+    async def async_save(self) -> None:
+        """Persist current briefing data to disk."""
+        await self.store.async_save(self.data)
+
+    async def add_briefing(self, briefing_id: str, briefing_data: dict) -> None:
+        """Add or overwrite a briefing, keeping its last_run date."""
+        previous = self.data.get(briefing_id, {})
+        self.data[briefing_id] = {**briefing_data, "last_run": previous.get("last_run")}
+        await self.async_save()
+
+    async def delete_briefing(self, briefing_id: str) -> None:
+        """Delete a briefing if it exists and persist to disk."""
+        if briefing_id in self.data:
+            del self.data[briefing_id]
+            await self.async_save()
+
+    def get_briefing(self, briefing_id: str) -> dict | None:
+        """Return briefing data for the given ID, or None if not found."""
+        return self.data.get(briefing_id)
+
+    async def mark_run(self, briefing_id: str, date_iso: str) -> None:
+        """Record that a briefing ran on the given date."""
+        if briefing_id in self.data:
+            self.data[briefing_id]["last_run"] = date_iso
+            await self.async_save()
 
 
 class HouseVoiceExecutionHistory:

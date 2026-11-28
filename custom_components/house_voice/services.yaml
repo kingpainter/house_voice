@@ -150,3 +150,14 @@ test_event:
       example: dishwasher_open
       selector:
         text:
+
+run_briefing:
+  name: Run briefing
+  description: Compose and speak a briefing now. Ignores its schedule and presence rule.
+  fields:
+    briefing:
+      name: Briefing
+      description: ID of the briefing to run.
+      required: true
+      selector:
+        text:

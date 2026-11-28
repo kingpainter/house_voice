@@ -1,4 +1,4 @@
-# VERSION = "3.18.0"
+# VERSION = "3.19.0"
 # File: system_health.py
 # Description: System Health info for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].

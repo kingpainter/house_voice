@@ -1,21 +1,23 @@
-# VERSION = "3.18.0"
+# VERSION = "3.19.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "3.18.0"
+VERSION = "3.19.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
 STORAGE_VERSION         = 1
 STORAGE_GROUPS_KEY      = "house_voice_groups"
 STORAGE_CONDITIONS_KEY  = "house_voice_conditions"
+STORAGE_BRIEFINGS_KEY   = "house_voice_briefings"
 
 # Services
 SERVICE_SAY       = "say"
 SERVICE_SAY_TEXT  = "say_text"
 SERVICE_ADD       = "add_event"
 SERVICE_DELETE    = "delete_event"
+SERVICE_BRIEFING  = "run_briefing"
 SERVICE_TEST      = "test_event"
 
 # Panel

@@ -269,3 +269,29 @@ All commands return errors in this format:
 - 3.11.0 (2026-09-25) — Phase 8 execution history viewer
 - 3.7.0 (2026-09-24) — Phase 7 parallel execution
 - 3.3.1 (2026-09-20) — Core commands
+
+---
+
+### Briefinger
+
+En briefing afspilles på et fast tidspunkt (`time`, HH:MM) og sammensættes af de hændelser i `components`, i den rækkefølge de er listet. Hver hændelses besked (eller en af dens varianter) indgår, og hændelser med ikke-opfyldte betingelser springes over. `presence` styrer, om den planlagte kørsel må ske: `always`, `anyone_home` eller `nobody_home` (ud fra `person.*`-entiteter). En planlagt briefing kører højst én gang pr. dag.
+
+**`house_voice/list_briefings`**: returnerer `{briefings: {id: {...}}}`.
+
+**`house_voice/save_briefing`**: opret eller opdatér en briefing.
+
+| Parameter | Type | Required | Default | Notes |
+|-----------|------|----------|---------|-------|
+| `briefing_id` | string | Yes | — | Unik ID |
+| `name` | string | Yes | — | Vises i panelet |
+| `slot` | string | No | "morning" | `morning`, `midday` eller `evening` (kun til visning) |
+| `time` | string | No | "07:00" | HH:MM |
+| `presence` | string | No | "always" | `always`, `anyone_home` eller `nobody_home` |
+| `speakers` | list | No | [] | Mindst én højttaler eller gruppe |
+| `components` | list | No | [] | Event-IDs i rækkefølge. Mindst én, højst 20 |
+| `volume` | float | No | 0.35 | 0.05–1.0 |
+| `enabled` | bool | No | true | Slået fra springes planlagte kørsler over |
+
+**`house_voice/delete_briefing`**: parameter `briefing_id`.
+
+**`house_voice/run_briefing`**: afspil en briefing nu. Ignorerer tidspunkt, presence og "én gang pr. dag". Returnerer `{success, text}`.

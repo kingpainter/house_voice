@@ -1,4 +1,4 @@
-# VERSION = "3.18.0"
+# VERSION = "3.19.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -27,6 +27,7 @@ except ImportError:
 
 from .const import DOMAIN, PRIORITIES
 from .event_meta import normalize_area, normalize_tags, normalize_variants
+from .briefing_meta import normalize_briefing
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,6 +46,10 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_conditions)
     websocket_api.async_register_command(hass, ws_save_condition)
     websocket_api.async_register_command(hass, ws_delete_condition)
+    websocket_api.async_register_command(hass, ws_list_briefings)
+    websocket_api.async_register_command(hass, ws_save_briefing)
+    websocket_api.async_register_command(hass, ws_delete_briefing)
+    websocket_api.async_register_command(hass, ws_run_briefing)
     
     # Execution history
     websocket_api.async_register_command(hass, ws_list_execution_history)
@@ -640,3 +645,113 @@ def ws_get_execution_detail(
     except Exception as err:
         _LOGGER.exception("House Voice WS error (get_execution_detail)")
         connection.send_error(msg["id"], "unknown_error", str(err))
+
+
+# ── Briefings ─────────────────────────────────────────────────────────────────
+
+def _get_briefings(hass: HomeAssistant) -> Any | None:
+    """Return briefings storage or None."""
+    entry = _get_entry(hass)
+    return getattr(entry.runtime_data, "briefings", None) if entry else None
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/list_briefings"})
+@websocket_api.async_response
+async def ws_list_briefings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return all briefings."""
+    store = _get_briefings(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice briefings not ready")
+        return
+    connection.send_result(msg["id"], {"briefings": store.data})
+
+
+@websocket_api.websocket_command({
+    "type":                                  f"{DOMAIN}/save_briefing",
+    vol.Required("briefing_id"):             str,
+    vol.Required("name"):                    str,
+    vol.Optional("slot", default="morning"): str,
+    vol.Optional("time", default="07:00"):   str,
+    vol.Optional("presence", default="always"): str,
+    vol.Optional("speakers", default=[]):    list,
+    vol.Optional("components", default=[]):  list,
+    vol.Optional("volume", default=0.35):    vol.Coerce(float),
+    vol.Optional("enabled", default=True):   bool,
+})
+@websocket_api.async_response
+async def ws_save_briefing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Create or update a briefing."""
+    store = _get_briefings(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice briefings not ready")
+        return
+
+    briefing_id = msg["briefing_id"].strip()
+    if not briefing_id:
+        connection.send_error(msg["id"], "invalid_input", "briefing_id cannot be empty")
+        return
+
+    try:
+        data = normalize_briefing(msg)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_input", str(err))
+        return
+
+    try:
+        await store.add_briefing(briefing_id, data)
+    except Exception as err:
+        _LOGGER.error("House Voice: error saving briefing: %s", err)
+        connection.send_error(msg["id"], "unknown_error", str(err))
+        return
+
+    connection.send_result(msg["id"], {"success": True, "briefing_id": briefing_id})
+
+
+@websocket_api.websocket_command({
+    "type":                       f"{DOMAIN}/delete_briefing",
+    vol.Required("briefing_id"):  str,
+})
+@websocket_api.async_response
+async def ws_delete_briefing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a briefing."""
+    store = _get_briefings(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice briefings not ready")
+        return
+    await store.delete_briefing(msg["briefing_id"])
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command({
+    "type":                       f"{DOMAIN}/run_briefing",
+    vol.Required("briefing_id"):  str,
+})
+@websocket_api.async_response
+async def ws_run_briefing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Compose and speak a briefing now, ignoring its schedule and presence rule."""
+    engine = _get_engine(hass)
+    if engine is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice engine not ready")
+        return
+    try:
+        text = await engine.run_briefing(msg["briefing_id"], scheduled=False)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "briefing_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"success": True, "text": text or ""})

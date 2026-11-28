@@ -1,4 +1,4 @@
-# VERSION = "3.18.0"
+# VERSION = "3.19.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -33,6 +33,7 @@ except ImportError:
             self.translation_domain = translation_domain
             self._extra_kwargs = kwargs
 from homeassistant.helpers.template import Template, TemplateError
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -49,6 +50,7 @@ from .const import (
     SPAM_CLEANUP_AGE,
     HISTORY_MAX_ENTRIES,
 )
+from .briefing_meta import join_parts, presence_allows
 from .event_meta import pick_variant
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
@@ -86,9 +88,12 @@ class VoiceEngine:
         hass: HomeAssistant,
         storage: Any,
         groups: Any,
-        entry: ConfigEntry
+        entry: ConfigEntry,
+        briefings: Any = None,
     ) -> None:
         self.hass    = hass
+        self.briefings = briefings
+        self._unsub_briefings: Any = None
         self.storage = storage
         self.groups  = groups
         self.entry   = entry
@@ -106,11 +111,16 @@ class VoiceEngine:
     # ── Sprint 2: Event Chain Setup ────────────────────────────────────────────
 
     def start(self) -> None:
-        """Start the background queue worker."""
+        """Start the background queue worker and the briefing scheduler."""
         self._queue_task = self.hass.loop.create_task(self._queue_worker())
+        if self.briefings is not None:
+            self._unsub_briefings = async_track_time_change(self.hass, self._briefing_tick, second=0)
 
     async def stop(self) -> None:
         """Stop the background queue worker gracefully."""
+        if self._unsub_briefings is not None:
+            self._unsub_briefings()
+            self._unsub_briefings = None
         if self._queue_task and not self._queue_task.done():
             self._queue_task.cancel()
             try:
@@ -411,6 +421,79 @@ class VoiceEngine:
                 return False  # AND logic: one failed condition blocks the event
 
         return True
+
+    # ── Briefings ─────────────────────────────────────────
+
+    async def _briefing_tick(self, now: datetime) -> None:
+        """Run each enabled briefing whose time matches this minute, at most once per day."""
+        if self.briefings is None:
+            return
+        local_now = dt_util.as_local(now)
+        hhmm = local_now.strftime("%H:%M")
+        today = local_now.date().isoformat()
+        for briefing_id, briefing in list(self.briefings.data.items()):
+            if not briefing.get("enabled", True) or briefing.get("time") != hhmm:
+                continue
+            if briefing.get("last_run") == today:
+                continue
+            try:
+                await self.run_briefing(briefing_id, scheduled=True)
+            except Exception as err:  # one failing briefing must not stop the others
+                _LOGGER.error("House Voice: briefing '%s' failed: %s", briefing_id, err)
+
+    async def run_briefing(self, briefing_id: str, scheduled: bool = False) -> str | None:
+        """Compose and speak a briefing.
+
+        Scheduled runs check the presence rule and run at most once per day.
+        Manual runs (service or panel) ignore both.
+
+        Returns the spoken text, or None when the briefing was skipped.
+        """
+        briefing = self.briefings.get_briefing(briefing_id) if self.briefings else None
+        if not briefing:
+            raise HomeAssistantError(f"Briefing '{briefing_id}' not found")
+
+        if scheduled:
+            anyone_home = any(state.state == "home" for state in self.hass.states.async_all("person"))
+            if not presence_allows(briefing.get("presence", "always"), anyone_home):
+                _LOGGER.info("House Voice: briefing '%s' skipped, presence rule not met", briefing_id)
+                return None
+            await self.briefings.mark_run(briefing_id, dt_util.now().date().isoformat())
+
+        text = self.compose_briefing(briefing)
+        if not text:
+            self._log_history(briefing_id, "", "briefing_empty")
+            return None
+
+        await self.say_text(
+            text,
+            briefing["speakers"],
+            priority=DEFAULT_PRIORITY,
+            volume=briefing.get("volume", DEFAULT_VOLUME),
+        )
+        return text
+
+    def compose_briefing(self, briefing: dict) -> str:
+        """Build the briefing text from its component events, in order.
+
+        Events whose conditions are not met are left out. Each event's message
+        is picked from its variants and rendered as a template.
+        """
+        parts: list[str] = []
+        for event_id in briefing.get("components", []):
+            event = self.storage.get_event(event_id)
+            if not event:
+                continue
+            conditions = event.get("conditions", [])
+            if conditions and not self._eval_conditions(conditions, event_id):
+                continue
+            message = event.get("message", "")
+            variants = [v for v in event.get("variants", []) if isinstance(v, str) and v.strip()]
+            if variants:
+                message = pick_variant([message, *variants], self._last_variant.get(event_id))
+                self._last_variant[event_id] = message
+            parts.append(self._render_template(message, event_id))
+        return join_parts(parts)
 
     @staticmethod
     def _build_speaker_str(speakers: list[str]) -> str:

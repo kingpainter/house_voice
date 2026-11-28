@@ -80,3 +80,13 @@ A successful call returns HTTP 200 with a JSON list (usually empty). Validation 
 ## Listening to results
 
 Services only confirm that a message was accepted. Use the [bus events](events.md) to find out whether it was spoken, failed or skipped.
+
+---
+
+### `house_voice.run_briefing`
+
+Sammensæt og afspil en briefing nu. Planlægning og presence-regel ignoreres, og kørslen tæller ikke som dagens kørsel.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `briefing` | string | Yes | ID på briefingen |

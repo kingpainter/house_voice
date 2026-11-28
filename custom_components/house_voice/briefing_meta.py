@@ -1,0 +1,79 @@
+# VERSION = "3.19.0"
+"""Helpers for briefings: time-of-day slots, presence rules and validation."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+SLOTS = ("morning", "midday", "evening")
+PRESENCE_MODES = ("always", "anyone_home", "nobody_home")
+MAX_COMPONENTS = 20
+MAX_NAME_LENGTH = 100
+
+_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_time(value: Any) -> str:
+    """Return a valid HH:MM string, or raise ValueError."""
+    if not isinstance(value, str) or not _TIME_RE.match(value.strip()):
+        raise ValueError("time must be HH:MM (00:00-23:59)")
+    return value.strip()
+
+
+def normalize_briefing(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalise a briefing definition. Raises ValueError on bad input."""
+    name = str(data.get("name", "")).strip()
+    if not name:
+        raise ValueError("name cannot be empty")
+
+    slot = data.get("slot", "morning")
+    if slot not in SLOTS:
+        raise ValueError(f"slot must be one of: {', '.join(SLOTS)}")
+
+    presence = data.get("presence", "always")
+    if presence not in PRESENCE_MODES:
+        raise ValueError(f"presence must be one of: {', '.join(PRESENCE_MODES)}")
+
+    speakers_raw = data.get("speakers", [])
+    if not isinstance(speakers_raw, list):
+        raise ValueError("speakers must be a list")
+    speakers = [s.strip() for s in speakers_raw if isinstance(s, str) and s.strip()]
+    if not speakers:
+        raise ValueError("at least one speaker is required")
+
+    components: list[str] = []
+    for item in data.get("components", []) or []:
+        if isinstance(item, str) and item and item not in components:
+            components.append(item)
+    if not components:
+        raise ValueError("at least one event is required")
+    if len(components) > MAX_COMPONENTS:
+        raise ValueError(f"a briefing can contain at most {MAX_COMPONENTS} events")
+
+    volume = min(1.0, max(0.05, float(data.get("volume", 0.35))))
+
+    return {
+        "name":       name[:MAX_NAME_LENGTH],
+        "slot":       slot,
+        "time":       parse_time(data.get("time", "07:00")),
+        "presence":   presence,
+        "speakers":   speakers,
+        "components": components,
+        "volume":     round(volume, 2),
+        "enabled":    bool(data.get("enabled", True)),
+    }
+
+
+def presence_allows(mode: str, anyone_home: bool) -> bool:
+    """Return True when a briefing with this presence rule may run."""
+    if mode == "anyone_home":
+        return anyone_home
+    if mode == "nobody_home":
+        return not anyone_home
+    return True
+
+
+def join_parts(parts: list[str]) -> str:
+    """Join rendered briefing parts with a single space, skipping empty ones."""
+    return " ".join(p.strip() for p in parts if p and p.strip())

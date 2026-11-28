@@ -1,3 +1,17 @@
+## [3.19.0] - 2026-11-28
+
+### Added
+- Briefinger (sub-tab under Events): a briefing is spoken at a set time (morning, midday or evening) and is composed from the events you choose, in order. Each event contributes its message or one of its variants, rendered as a template. Events with unmet conditions are left out.
+- Presence rule per briefing: always, when anyone is home (`person` entities), or when nobody is home
+- Scheduled briefings run at most once per day
+- `house_voice.run_briefing` service and `house_voice/run_briefing` command to play a briefing now
+- WebSocket commands `house_voice/list_briefings`, `save_briefing`, `delete_briefing` and `run_briefing`
+- Tests for briefing validation, presence rules and text joining (`test_briefings.py`)
+
+### Changed
+- Unload also removes the `run_briefing` service
+- Version bumped to 3.19.0 in all modules, `manifest.json`, the panel, `tooltips.js`, README, TEST_PRODUCTION.md and docs
+
 ## [3.18.0] - 2026-11-28
 
 ### Added
