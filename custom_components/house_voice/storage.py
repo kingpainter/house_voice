@@ -1,4 +1,4 @@
-# VERSION = "3.12.0"
+# VERSION = "3.14.0"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
@@ -112,15 +112,11 @@ class HouseVoiceExecutionHistory:
         await self.store.async_save(self.data)
 
     async def async_record_execution(self, execution_data: dict) -> str:
-        """Record a chain execution. Returns execution_id."""
+        """Record an execution (direct say or other). Returns execution_id."""
         import uuid
         from datetime import datetime, timezone
 
         exec_id = f"exec_{uuid.uuid4().hex[:8]}"
-        
-        # Ensure required fields
-        if not execution_data.get("chain_id"):
-            raise ValueError("Execution must reference a chain_id")
         
         # Set defaults
         now = datetime.now(timezone.utc).isoformat()
@@ -253,74 +249,6 @@ class HouseVoiceExecutionHistory:
             "success_rate": round(success_rate, 1),
             "avg_duration_seconds": round(avg_duration, 2),
         }
-
-    def get_chain_performance(self, start_date: str | None = None, end_date: str | None = None) -> list[dict]:
-        """Return per-chain performance metrics.
-        
-        Returns list of dicts with: chain_id, chain_name, executions, success_rate, avg_duration_seconds
-        """
-        from datetime import datetime
-        
-        executions = list(self.data.values())
-        
-        # Filter by date range
-        if start_date:
-            executions = [e for e in executions if e.get("started", "") >= start_date]
-        if end_date:
-            executions = [e for e in executions if e.get("started", "") <= end_date]
-        
-        # Group by chain_id
-        chains_data = {}
-        for exec_record in executions:
-            if exec_record.get("status") not in ("completed", "failed", "blocked_condition"):
-                continue
-            
-            chain_id = exec_record.get("chain_id", "unknown")
-            if chain_id not in chains_data:
-                chains_data[chain_id] = {
-                    "total": 0,
-                    "successful": 0,
-                    "durations": [],
-                }
-            
-            chains_data[chain_id]["total"] += 1
-            if exec_record.get("status") == "completed":
-                chains_data[chain_id]["successful"] += 1
-            
-            # Calculate duration
-            started = exec_record.get("started")
-            finished = exec_record.get("finished")
-            if started and finished:
-                try:
-                    start_dt = datetime.fromisoformat(started.replace('Z', '+00:00'))
-                    finish_dt = datetime.fromisoformat(finished.replace('Z', '+00:00'))
-                    duration_seconds = (finish_dt - start_dt).total_seconds()
-                    if duration_seconds >= 0:
-                        chains_data[chain_id]["durations"].append(duration_seconds)
-                except (ValueError, AttributeError):
-                    pass
-        
-        # Build result list
-        result = []
-        for chain_id, data in chains_data.items():
-            success_rate = (data["successful"] / data["total"] * 100) if data["total"] > 0 else 0
-            avg_duration = sum(data["durations"]) / len(data["durations"]) if data["durations"] else 0
-            
-            # Get chain name from chains storage if available
-            chain_name = chain_id  # Use chain_id directly (chains feature removed)
-            
-            result.append({
-                "chain_id": chain_id,
-                "chain_name": chain_name,  # ← Now resolves from chains storage
-                "executions": data["total"],
-                "success_rate": round(success_rate, 1),
-                "avg_duration_seconds": round(avg_duration, 2),
-            })
-        
-        # Sort by avg_duration (slowest first)
-        result.sort(key=lambda x: x["avg_duration_seconds"], reverse=True)
-        
-        return result
 
     def get_step_analytics(self, start_date: str | None = None, end_date: str | None = None) -> dict:
         """Return step-level analytics: top failing, slowest, most-used steps.

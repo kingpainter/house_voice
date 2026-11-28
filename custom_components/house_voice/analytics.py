@@ -1,4 +1,4 @@
-# VERSION 3.13.0
+# VERSION = "3.14.0"
 """House Voice Analytics Engine — Phase 9 Advanced Analytics Dashboard."""
 
 from datetime import datetime, timedelta
@@ -6,7 +6,6 @@ from collections import defaultdict
 from typing import Any
 import statistics
 import logging
-from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,76 +113,6 @@ class HouseVoiceAnalytics:
             "execution_trend": execution_trend
         }
 
-    def get_chain_performance(self, start_date=None, end_date=None):
-        """
-        Get per-chain performance metrics.
-
-        Returns:
-            list of {
-                chain_id: str,
-                chain_name: str,
-                executions: int,
-                success_rate: float,
-                avg_duration_seconds: float,
-                last_execution: ISO string
-            }
-        """
-        chains = self.execution_history.hass.data.get(DOMAIN, {}).get("chains", {})
-        executions = self.execution_history.list_executions_filtered(
-            start_date=start_date,
-            end_date=end_date,
-            limit=10000
-        )
-
-        chain_stats = defaultdict(lambda: {
-            "name": "Unknown",
-            "total": 0,
-            "success": 0,
-            "durations": [],
-            "last": None
-        })
-
-        for e in executions:
-            chain_id = e.get("chain_id")
-            if not chain_id:
-                continue
-
-            # Get chain name if available
-            if chain_id in chains:
-                chain_stats[chain_id]["name"] = chains[chain_id].get("name", chain_id)
-
-            chain_stats[chain_id]["total"] += 1
-            if e.get("status") != "failed":
-                chain_stats[chain_id]["success"] += 1
-
-            try:
-                duration = (
-                    datetime.fromisoformat(e.get("finished", e.get("started"))) -
-                    datetime.fromisoformat(e.get("started"))
-                ).total_seconds()
-                chain_stats[chain_id]["durations"].append(duration)
-            except (ValueError, TypeError):
-                pass
-
-            if not chain_stats[chain_id]["last"] or e.get("started") > chain_stats[chain_id]["last"]:
-                chain_stats[chain_id]["last"] = e.get("started")
-
-        result = []
-        for chain_id, stats in chain_stats.items():
-            avg_duration = statistics.mean(stats["durations"]) if stats["durations"] else 0
-            success_rate = (stats["success"] / stats["total"] * 100) if stats["total"] > 0 else 0
-
-            result.append({
-                "chain_id": chain_id,
-                "chain_name": stats["name"],
-                "executions": stats["total"],
-                "success_rate": round(success_rate, 1),
-                "avg_duration_seconds": round(avg_duration, 2),
-                "last_execution": stats["last"]
-            })
-
-        return sorted(result, key=lambda x: x["executions"], reverse=True)
-
     def get_step_analytics(self, start_date=None, end_date=None):
         """
         Analyze step-level performance.
@@ -285,7 +214,7 @@ class HouseVoiceAnalytics:
             "failing_step_types": failing_steps
         }
 
-    def get_execution_timeline(self, chain_id, limit=20):
+    def get_execution_timeline(self, chain_id=None, limit=20):
         """
         Get Gantt chart data for parallel execution timeline visualization.
 

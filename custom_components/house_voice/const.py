@@ -1,9 +1,9 @@
-# VERSION = "3.13.1"
+# VERSION = "3.14.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "3.13.1"
+VERSION = "3.14.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"

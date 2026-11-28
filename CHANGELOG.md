@@ -1,3 +1,28 @@
+## [3.14.0] - 2026-11-28
+
+### Removed
+- Chain feature remnants: `house_voice/get_chain_performance` WebSocket command and its storage/analytics code
+- `chain_id` requirement on execution history; direct says are recorded without a pseudo-chain (`direct_say`)
+- Chain templates, chain export/import and chain-name dialogs in the panel, plus chain-only CSS
+- Chain filters in History and Analytics
+- Obsolete tests (`test_announcement_chain_e2e`, `test_chain_commands`, `test_event_chain`, `test_event_chain_benchmark`, `test_phase7`) and their ignores in `pytest.ini`
+- Backup and phase files: `storage.py.bak`, `house-voice-panel*.js` backups, `PHASE_11_*.md`
+
+### Changed
+- `house_voice/get_execution_timeline`: `chain_id` is optional
+- Execution history column shows "Direkte" for all records
+- Version bumped to 3.14.0 in all modules, `manifest.json`, the panel and the docs
+
+### Fixed
+- `ws_list_execution_history` sent two error responses for the same request
+- Analytics: the Refresh button and time-range selector were inert (Lit-style bindings in a plain string)
+- Analytics: the timeline was read as a list while the backend returns `{chain_id, executions}`
+- Analytics CSV export read an empty field (`this._analytics`) and now reads `analyticsData`
+- `dateutil` is no longer imported; `datetime.fromisoformat` is used instead
+
+### Tests
+- 156 tests pass on Python 3.12 with the pinned `pytest-homeassistant-custom-component` (previously 151 plus the ignored chain files)
+
 ## [3.13.1] - 2026-09-26
 
 ### Phase 9: Advanced Analytics Dashboard - Data Flow Fix

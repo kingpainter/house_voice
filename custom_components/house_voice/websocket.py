@@ -1,4 +1,4 @@
-# VERSION = "3.13.0"
+# VERSION = "3.14.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -45,7 +45,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_condition)
     websocket_api.async_register_command(hass, ws_delete_condition)
     
-    # Chain management commands (Sprint 6)
+    # Execution history
     websocket_api.async_register_command(hass, ws_list_execution_history)
     
     # Phase 7: Versioning, Batch, Parallel, Conditions
@@ -55,11 +55,10 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     
     # Phase 9: Advanced Analytics Dashboard
     websocket_api.async_register_command(hass, ws_get_analytics_statistics)
-    websocket_api.async_register_command(hass, ws_get_chain_performance)
     websocket_api.async_register_command(hass, ws_get_step_analytics)
     websocket_api.async_register_command(hass, ws_get_execution_timeline)
     
-    _LOGGER.info("House Voice WebSocket API registered (36 commands — Phase 9 in progress")
+    _LOGGER.info("House Voice WebSocket API registered")
 
 
 def _get_entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -486,19 +485,10 @@ async def ws_delete_condition(
         connection.send_error(msg["id"], "unknown_error", str(err))
 
 
-# ── Chain Management (NEW in Sprint 6) ──────────────────────────────────────
-
-def _get_chain_validator(hass: HomeAssistant) -> Any | None:
-    """Return chain validator instance or None."""
-    entry = _get_entry(hass)
-    return getattr(entry.runtime_data, "chain_validator", None) if entry else None
-
-
 @callback
 def _transform_execution_for_panel(execution: dict) -> dict:
     """Transform execution record to panel format."""
     from datetime import datetime
-    import dateutil.parser as parser
     
     try:
         # Parse ISO timestamp
@@ -509,8 +499,8 @@ def _transform_execution_for_panel(execution: dict) -> dict:
         duration = None
         if execution.get("finished"):
             try:
-                start_dt = parser.isoparse(started)
-                finish_dt = parser.isoparse(execution["finished"])
+                start_dt = datetime.fromisoformat(started)
+                finish_dt = datetime.fromisoformat(execution["finished"])
                 duration = int((finish_dt - start_dt).total_seconds() * 1000)
             except (ValueError, TypeError):
                 pass
@@ -557,7 +547,6 @@ def ws_list_execution_history(
     except Exception as err:
         _LOGGER.exception("House Voice WS error (list_execution_history)")
         connection.send_error(msg["id"], "internal_error", str(err))
-        connection.send_error(msg["id"], "unknown_error", str(err))
 
 
 # ============================================================================
@@ -698,42 +687,6 @@ def ws_get_analytics_statistics(
 
 
 @websocket_api.websocket_command({
-    "type":                      f"{DOMAIN}/get_chain_performance",
-    vol.Optional("start_date"):  str,
-    vol.Optional("end_date"):    str,
-})
-@callback
-def ws_get_chain_performance(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any]
-) -> None:
-    """Get per-chain performance metrics.
-    
-    Returns: [{chain_id, chain_name, executions, success_rate, avg_duration_seconds}]
-    """
-    try:
-        from .analytics import HouseVoiceAnalytics
-        
-        history = _get_execution_history(hass)
-        if not history:
-            connection.send_error(msg["id"], "not_ready", "Execution history not ready")
-            return
-        
-        analytics = HouseVoiceAnalytics(history)
-        performance = analytics.get_chain_performance(
-            start_date=msg.get("start_date"),
-            end_date=msg.get("end_date")
-        )
-        
-        connection.send_result(msg["id"], {"chains": performance})
-        _LOGGER.debug("House Voice: returned chain performance metrics")
-    except Exception as err:
-        _LOGGER.exception("House Voice WS error (get_chain_performance)")
-        connection.send_error(msg["id"], "unknown_error", str(err))
-
-
-@websocket_api.websocket_command({
     "type":                      f"{DOMAIN}/get_step_analytics",
     vol.Optional("start_date"):  str,
     vol.Optional("end_date"):    str,
@@ -777,7 +730,7 @@ def ws_get_step_analytics(
 
 @websocket_api.websocket_command({
     "type":                      f"{DOMAIN}/get_execution_timeline",
-    vol.Required("chain_id"):    str,
+    vol.Optional("chain_id"):    str,
     vol.Optional("limit"):       int,
 })
 @callback

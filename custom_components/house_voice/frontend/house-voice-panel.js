@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.13.0
+// Version: 3.14.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -28,14 +28,12 @@ const HOUSE_VOICE_TOOLTIPS = {
   
   // History Tab
   searchHistory: "Søg i alle TTS-afspilninger efter event ID eller besked.",
-  filterChain: "Filtrer efter hvilken automation/kæde der udløste afspilningen.",
   filterStatus: "Vis kun afspilninger med denne status (afsluttet, fejlet, blokeret, etc).",
   filterDate: "Vælg dato-interval for de afspilninger du vil se.",
   exportExecution: "Download fuld detaljer om denne afspilning som JSON.",
   
   // Analytics Tab
   analyticsDateRange: "Vælg periode for analytik-data (første til sidste dato).",
-  analyticsChainFilter: "Filtrer analytics efter en bestemt automation/kæde.",
   successRate: "Procentdel af afspilninger der lykkedes uden fejl eller blokering.",
   avgDuration: "Gennemsnitlig varighed af afspilninger i denne periode.",
   
@@ -129,7 +127,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.13.0";
+    this._version       = "3.14.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -151,20 +149,17 @@ class HouseVoicePanel extends HTMLElement {
     this._loading       = false;
     this._lastRenderKey = null;  // for render memoization   // global loading state for WS calls
     this._errors        = {};      // { fieldName: 'error message' }
-    this._dialog        = null;    // { type: 'export'|'import'|'name', data: {...} }
-    this._execHistory   = [];      // [ { chainId, timestamp, steps, success, duration } ]
-    this._analytics      = {};      // { statistics: {...}, chainPerf: [...], stepAnalytics: {...}, timeline: {...} }
+    this._dialog        = null;    // { type: 'name'|..., data: {...} }
+    this._execHistory   = [];      // [ { id, started, status, duration_seconds, steps } ]
     this._analyticsFilters = {
       startDate: null,
       endDate: null,
-      chainId: null
     };
     this._selectedMetricType = "success_rate";  // For metrics widget
     this._bottleneckData = [];  // Cached bottleneck analysis
     this._trendData = [];  // Cached trend data
     this._heatmapData = {};  // Performance heatmap
     this._historyFilters = {
-      chainId: null,
       status: null,
       startDate: null,
       endDate: null,
@@ -193,7 +188,6 @@ class HouseVoicePanel extends HTMLElement {
     this._loading = true; this._updateUI();
     try {
       await Promise.all([
-        // this._loadTemplates(),  // Phase 5: Not implemented yet
         this._loadExecutionHistory(),
         this._loadEvents(),
         this._loadGroups(),
@@ -299,68 +293,6 @@ class HouseVoicePanel extends HTMLElement {
   _closeDialog() {
     this._dialog = null;
     this._render();
-  }
-
-  // ── Chain Templates (predefined) ────────────────────────────────────────────
-  // These are starter templates for new chains
-  _getChainTemplates() {
-    return {
-      "simple_announce": {
-        name: "Simpel meddelelse",
-        description: "Afspil besked på alle højttalere",
-        steps: [{ type: "tts", message: "{{ message }}", speakers: ["group:all"], priority: "normal" }]
-      },
-      "conditional_tts": {
-        name: "Betinget meddelelse",
-        description: "Afspil kun hvis betingelse er opfyldt",
-        steps: [
-          { type: "condition", entity_id: "input_boolean.someone_home" },
-          { type: "tts", message: "{{ message }}", speakers: ["group:all"], priority: "normal" }
-        ]
-      },
-      "volume_ducking": {
-        name: "Musik med volume ducking",
-        description: "Sænk musik, afspil meddelelse, hæv musik",
-        steps: [
-          { type: "volume", speakers: ["group:all"], volume: 0.3, duration: 1 },
-          { type: "tts", message: "{{ message }}", speakers: ["group:all"], priority: "normal" },
-          { type: "delay", seconds: 1 },
-          { type: "volume", speakers: ["group:all"], volume: 0.7 }
-        ]
-      },
-      "occupancy_aware": {
-        name: "Kun hvis der er nogen hjemme",
-        description: "Check occupancy før announcement",
-        steps: [
-          { type: "condition", entity_id: "binary_sensor.someone_home" },
-          { type: "tts", message: "{{ message }}", speakers: ["group:all"], priority: "normal" }
-        ]
-      }
-    };
-  }
-
-  async _createChainFromTemplate(templateId, chainName) {
-    const templates = this._getChainTemplates();
-    const template = templates[templateId];
-    if (!template) {
-      this._notify("Skabelon ikke fundet.", "error");
-      return;
-    }
-    // TODO: Save chain to backend via WebSocket
-    this._notify(`Chain '${chainName}' oprettet fra skabelon ✓`);
-  }
-
-  _openExportDialog(chainId) {
-    // TODO: Get chain data and show JSON export
-    this._openDialog("export", { chainId });
-  }
-
-  _openImportDialog() {
-    this._openDialog("import", {});
-  }
-
-  _openChainNameDialog(templateId) {
-    this._openDialog("chainName", { templateId });
   }
 
   async _save() {
@@ -721,7 +653,7 @@ class HouseVoicePanel extends HTMLElement {
       return `
         <div class="history-row" data-exec-id="${this._esc(exec.id)}">
           <div class="history-time">${time}</div>
-          <div class="history-chain">${this._esc(exec.chain_id || 'N/A')}</div>
+          <div class="history-chain">Direkte</div>
           <div class="history-status" style="color:${statusColor}">${statusLabel}</div>
           <div class="history-duration">${duration}</div>
           <button class="btn btn-small" data-exec-id="${this._esc(exec.id)}">Detaljer</button>
@@ -731,7 +663,6 @@ class HouseVoicePanel extends HTMLElement {
     return `<div class="history-table">${rows}</div>`;
   }
 
-  // ── Chain management ───────────────────────────────────────────────────────
 
 
   async _loadExecutionHistory() {
@@ -739,7 +670,6 @@ class HouseVoicePanel extends HTMLElement {
       // Load execution history with filters (only include non-empty values for voluptuous schema)
       const result = await this._hass.callWS({
         type: "house_voice/query_executions",
-        ...(this._historyFilters.chainId && { chain_id: this._historyFilters.chainId }),
         ...(this._historyFilters.status && { status: this._historyFilters.status }),
         ...(this._historyFilters.startDate && { start_date: this._historyFilters.startDate }),
         ...(this._historyFilters.endDate && { end_date: this._historyFilters.endDate }),
@@ -959,71 +889,6 @@ class HouseVoicePanel extends HTMLElement {
   _dialogHTML() {
     if (!this._dialog) return '';
     const { type, data } = this._dialog;
-    
-    if (type === 'export') {
-      const chainData = data.chainId ? JSON.stringify({}, null, 2) : '{}';
-      return `
-        <div class="dialog-overlay">
-          <div class="dialog-card">
-            <div class="dialog-header">
-              <span>Eksporter Chain</span>
-              <button class="dialog-close" id="dialog-close">✕</button>
-            </div>
-            <div class="dialog-body">
-              <label style="font-size: 12px; font-weight: 600; color: var(--sub);">JSON:</label>
-              <textarea id="export-json" readonly style="width: 100%; height: 300px; padding: 12px; border: 1px solid var(--div); border-radius: 8px; background: var(--bg3); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; resize: none;">${chainData}</textarea>
-            </div>
-            <div class="dialog-footer">
-              <button class="btn btn-cancel" id="dialog-cancel">Luk</button>
-              <button class="btn btn-save" id="dialog-copy">📋 Kopier JSON</button>
-            </div>
-          </div>
-        </div>`;
-    }
-    
-    if (type === 'import') {
-      return `
-        <div class="dialog-overlay">
-          <div class="dialog-card">
-            <div class="dialog-header">
-              <span>Importér Chain</span>
-              <button class="dialog-close" id="dialog-close">✕</button>
-            </div>
-            <div class="dialog-body">
-              <label style="font-size: 12px; font-weight: 600; color: var(--sub);">JSON:</label>
-              <textarea id="import-json" placeholder='Indsæt chain JSON her...' style="width: 100%; height: 300px; padding: 12px; border: 1px solid var(--div); border-radius: 8px; background: var(--bg3); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; resize: none;"></textarea>
-              <span id="import-error" style="display: none; color: var(--red); font-size: 12px; margin-top: 8px;"></span>
-            </div>
-            <div class="dialog-footer">
-              <button class="btn btn-cancel" id="dialog-cancel">Annuller</button>
-              <button class="btn btn-save" id="dialog-import">📥 Importér</button>
-            </div>
-          </div>
-        </div>`;
-    }
-    
-    if (type === 'chainName') {
-      return `
-        <div class="dialog-overlay">
-          <div class="dialog-card">
-            <div class="dialog-header">
-              <span>Nyt Chain fra skabelon</span>
-              <button class="dialog-close" id="dialog-close">✕</button>
-            </div>
-            <div class="dialog-body">
-              <div class="field">
-                <label class="field-label">Chain Navn <span class="req">*</span></label>
-                <input id="chain-name-input" class="input" type="text" placeholder="f.eks. Morning Greeting" autofocus>
-                <span class="hint">Bruges til at identificere chain'et</span>
-              </div>
-            </div>
-            <div class="dialog-footer">
-              <button class="btn btn-cancel" id="dialog-cancel">Annuller</button>
-              <button class="btn btn-save" id="dialog-create-chain">✨ Opret Chain</button>
-            </div>
-          </div>
-        </div>`;
-    }
     
     return '';
   }
@@ -1257,13 +1122,9 @@ class HouseVoicePanel extends HTMLElement {
     root.getElementById("btn-reload")?.addEventListener("click",    () => this._reload());
     root.getElementById("btn-export")?.addEventListener("click",    () => this._exportEvents());
     root.getElementById("btn-import")?.addEventListener("click",    () => this._importEvents());
-    // New chain button
 
 
     // History filter listeners
-    root.getElementById("history-filter-chain")?.addEventListener("change", (e) => {
-      this._historyFilters.chainId = e.target.value || null;
-    });
     root.getElementById("history-filter-status")?.addEventListener("change", (e) => {
       this._historyFilters.status = e.target.value || null;
     });
@@ -1274,7 +1135,7 @@ class HouseVoicePanel extends HTMLElement {
       this._applyHistoryFilters();
     });
     root.getElementById("history-reset-filters")?.addEventListener("click", () => {
-      this._historyFilters = { chainId: null, status: null, startDate: null, endDate: null, searchText: "" };
+      this._historyFilters = { status: null, startDate: null, endDate: null, searchText: "" };
       this._selectedExecDetail = null;
       this._applyHistoryFilters();
     });
@@ -1333,37 +1194,6 @@ class HouseVoicePanel extends HTMLElement {
     root.getElementById("dialog-close")?.addEventListener("click", () => this._closeDialog());
     root.getElementById("dialog-cancel")?.addEventListener("click", () => this._closeDialog());
     
-    root.getElementById("dialog-copy")?.addEventListener("click", () => {
-      const textarea = root.getElementById("export-json");
-      textarea.select();
-      document.execCommand("copy");
-      this._notify("JSON kopieret til clipboard ✓");
-    });
-    
-    root.getElementById("dialog-import")?.addEventListener("click", async () => {
-      const textarea = root.getElementById("import-json");
-      const errorEl = root.getElementById("import-error");
-      try {
-        const data = JSON.parse(textarea.value);
-        // TODO: Validate and import chain
-        this._notify("Chain importeret ✓");
-        this._closeDialog();
-      } catch (e) {
-        errorEl.textContent = "Ugyldig JSON: " + e.message;
-        errorEl.style.display = "block";
-      }
-    });
-    
-    root.getElementById("dialog-create-chain")?.addEventListener("click", () => {
-      const input = root.getElementById("chain-name-input");
-      const name = input?.value?.trim();
-      if (!name) {
-        this._notify("Chain navn mangler.", "error");
-        return;
-      }
-      this._createChainFromTemplate(this._dialog.data.templateId, name);
-      this._closeDialog();
-    });
     root.getElementById("cancel-form")?.addEventListener("click", () => this._closeForm());
     root.getElementById("save-form")?.addEventListener("click",   () => this._save());
 
@@ -1399,11 +1229,9 @@ class HouseVoicePanel extends HTMLElement {
 
   _setupAnalyticsListeners() {
     const root = this.shadowRoot;
-    root.getElementById("analytics-apply")?.addEventListener("click", () => {
-      const startDate = root.getElementById("analytics-start")?.value;
-      const endDate = root.getElementById("analytics-end")?.value;
-      const chainId = root.getElementById("analytics-chain")?.value;
-      this._analyticsFilters = { startDate, endDate, chainId };
+    root.getElementById("analytics-refresh")?.addEventListener("click", () => this._loadAnalytics());
+    root.getElementById("analytics-range")?.addEventListener("change", (e) => {
+      this._analyticsRange = e.target.value;
       this._loadAnalytics();
     });
     root.getElementById("analytics-export")?.addEventListener("click", () => this._exportAnalyticsData());
@@ -1684,71 +1512,6 @@ class HouseVoicePanel extends HTMLElement {
     .no-players { color: var(--sub); font-size: 13px; padding: 8px 0; }
 
 
-    /* ── Chain UI ── */
-    .chains-container { padding: 20px; }
-    .chains-header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 20px;
-    }
-    .chains-header h3 {
-      margin: 0; font-size: 18px; color: var(--text);
-    }
-    .chain-switcher {
-      display: flex; align-items: center; gap: 12px;
-      margin-bottom: 20px; padding: 12px;
-      background: var(--bg2); border-radius: 10px;
-    }
-      font-size: 12px; font-weight: 600; color: var(--sub);
-      text-transform: uppercase; letter-spacing: 0.05em;
-    }
-      flex: 1; padding: 8px 12px; border: 1px solid var(--div);
-      border-radius: 8px; background: var(--bg3); color: var(--text);
-      font-family: 'DM Sans', sans-serif; font-size: 14px; cursor: pointer;
-    }
-    .chains-list {
-      display: flex; flex-direction: column; gap: 12px;
-    }
-    .chain-card {
-      background: var(--bg2); border: 1px solid var(--div); border-radius: 12px;
-      padding: 16px; transition: box-shadow 0.2s;
-    }
-    .chain-card:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
-    .chain-header {
-      display: flex; justify-content: space-between; align-items: flex-start;
-      margin-bottom: 12px;
-    }
-    .chain-info {
-      display: flex; gap: 10px; align-items: center;
-    }
-    .chain-name {
-      margin: 0; font-size: 16px; font-weight: 600; color: var(--text);
-    }
-    .chain-status {
-      display: inline-block; padding: 4px 10px; border-radius: 20px;
-      font-size: 11px; font-weight: 600; color: white;
-    }
-    .status-active { background-color: #10b981; }
-    .status-published { background-color: #3b82f6; }
-    .status-draft { background-color: #8b5cf6; }
-    .chain-steps {
-      text-align: right;
-    }
-    .chain-recent-execs {
-      display: flex; flex-direction: column; gap: 6px;
-      margin: 10px 0; padding: 10px; background: rgba(0, 0, 0, 0.05);
-      border-radius: 8px;
-    }
-    .exec-badge {
-      display: inline-block; padding: 4px 8px; border-radius: 6px;
-      font-size: 11px; font-weight: 600; background: rgba(200, 200, 200, 0.2);
-      width: fit-content;
-    }
-    .exec-badge.success { background: rgba(16, 185, 129, 0.2); color: #10b981; }
-    .exec-badge.error { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
-    .chain-actions {
-      display: flex; gap: 8px; justify-content: flex-end;
-    }
-
     /* ── Execution History ── */
     .execution-history {
       display: flex; flex-direction: column; gap: 16px; padding: 20px;
@@ -1919,13 +1682,13 @@ class HouseVoicePanel extends HTMLElement {
     }
 
     /* Card gradient backgrounds and hover effects */
-    .event-card, .execution-card, .chain-card {
+    .event-card, .execution-card {
       background: linear-gradient(135deg, var(--bg2) 0%, rgba(20,184,166,0.02) 100%);
       transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
       box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     }
     
-    .event-card:hover, .execution-card:hover, .chain-card:hover {
+    .event-card:hover, .execution-card:hover {
       transform: translateY(-2px);
       box-shadow: 0 8px 20px rgba(20,184,166,0.12);
       border-color: rgba(20,184,166,0.3);
@@ -2194,11 +1957,7 @@ class HouseVoicePanel extends HTMLElement {
       margin-bottom: 12px; padding-left: 2px;
     }
 
-    /* ── Chain Performance Table ── */
-    .chain-performance-table {
-      background: var(--bg2); border: 1px solid var(--div);
-      border-radius: var(--card-radius); overflow: hidden;
-    }
+    /* ── Tables ── */
     .table-header {
       display: grid; grid-template-columns: 2fr 1fr 1fr 1fr;
       gap: 16px; padding: 12px 16px;
@@ -3067,102 +2826,36 @@ class HouseVoicePanel extends HTMLElement {
     `;
   }
 
-  async _loadTemplates() {
-    try {
-      const result = await this._hass.callWS({
-        type: "house_voice/get_chain_templates",
-      });
-      this._templates = result.templates || {};
-    } catch (e) {
-      console.error("[House Voice] Error loading chain templates:", e);
-    }
-  }
-
-  async _createChainFromTemplate(templateId) {
-    const template = this._templates[templateId];
-    if (!template) return;
-
-    const chainName = prompt(`Navn på nyt chain fra "${template.name}":`, template.name);
-    if (!chainName) return;
-
-    try {
-      const chainId = `chain_${Date.now()}`;
-      const chainData = {
-        id: chainId,
-        name: chainName,
-        status: "draft",
-        steps: JSON.parse(JSON.stringify(template.steps)), // Deep copy
-        created: new Date().toISOString(),
-        modified: new Date().toISOString(),
-      };
-
-      await this._hass.callWS({
-        type: "house_voice/chain/create",
-        ...chainData,
-      });
-
-      this._showNotification(`✓ Chain '${chainName}' oprettet fra template`, "success");
-      this._render();
-    } catch (e) {
-      console.error("[House Voice] Error creating chain from template:", e);
-      this._showNotification("✗ Fejl ved oprettelse af chain", "error");
-    }
-   }
-
   async _loadAnalytics() {
+    this._loading = true;
+    this._updateUI();
     try {
-      this._loading = true;
-      
-      // Helper to build request with only non-empty values (voluptuous schema requirement)
-      const defaultStart = new Date(Date.now() - 7*24*60*60*1000).toISOString().split('T')[0];
-      const defaultEnd = new Date().toISOString().split('T')[0];
-      
-      const [stats, perf, steps, timeline] = await Promise.all([
-        this._hass.callWS({
-          type: "house_voice/get_analytics_statistics",
-          start_date: this._analyticsFilters.startDate || defaultStart,
-          end_date: this._analyticsFilters.endDate || defaultEnd,
-          ...(this._analyticsFilters.chainId && { chain_id: this._analyticsFilters.chainId })
-        }),
-        this._hass.callWS({
-          type: "house_voice/get_chain_performance",
-          start_date: this._analyticsFilters.startDate || defaultStart,
-          end_date: this._analyticsFilters.endDate || defaultEnd
-        }),
-        this._hass.callWS({
-          type: "house_voice/get_step_analytics",
-          start_date: this._analyticsFilters.startDate || defaultStart,
-          end_date: this._analyticsFilters.endDate || defaultEnd
-        }),
-        this._hass.callWS({
-          type: "house_voice/get_execution_timeline",
-          chain_id: this._analyticsFilters.chainId || "all",
-          limit: 50
-        })
+      const days = { "7d": 7, "30d": 30, "90d": 90 }[this._analyticsRange || "7d"] || 7;
+      const range = {
+        start_date: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        end_date: new Date().toISOString().split("T")[0],
+      };
+      const [stats, steps, timeline] = await Promise.all([
+        this._hass.callWS({ type: "house_voice/get_analytics_statistics", ...range }),
+        this._hass.callWS({ type: "house_voice/get_step_analytics", ...range }),
+        this._hass.callWS({ type: "house_voice/get_execution_timeline", limit: 50 }),
       ]);
 
       this.analyticsData = {
-        statistics: stats,
-        chainPerformance: (perf?.chains || []).map(chain => ({
-          ...chain,
-          name: chain.chain_name,
-          successRate: chain.success_rate,
-          avgDuration: chain.avg_duration_seconds,
-          lastRun: chain.last_execution
-        })),
-        stepAnalytics: steps || [],
-        timeline: timeline || []
+        statistics: stats || {},
+        stepAnalytics: steps || {},
+        timeline: timeline?.executions || [],
       };
 
       this._bottleneckData = this._calculateBottlenecks();
       this._trendData = this._calculateTrends();
       this._heatmapData = this._buildHeatmapData();
-      this._loading = false;
-      this._updateUI();
     } catch (e) {
       console.error("House Voice: load analytics", e);
       this.analyticsData = {};
+    } finally {
       this._loading = false;
+      this._updateUI();
     }
   }
 
@@ -3195,7 +2888,6 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   _buildHeatmapData() {
-    const perf = this.analyticsData?.chainPerformance || [];
     const stepTypes = {};
     const steps = this.analyticsData?.stepAnalytics || {};
     
@@ -3223,9 +2915,9 @@ class HouseVoicePanel extends HTMLElement {
               <span class="analytics-icon">📊</span>
               Analytics
             </h2>
-            <p class="analytics-subtitle">Chain execution performance & insights</p>
+            <p class="analytics-subtitle">Afspilningers performance & indsigt</p>
           </div>
-          <button class="refresh-button" @click="${() => this.requestUpdate()}">
+          <button class="refresh-button" id="analytics-refresh">
             <span>🔄</span> Refresh
           </button>
         </div>
@@ -3236,23 +2928,13 @@ class HouseVoicePanel extends HTMLElement {
               Time Range
               <span class="help-icon" title="Select the time period for analytics data">?</span>
             </label>
-            <select class="filter-select" @change="${(e) => this.analyticsTimeRange = e.target.value}">
-              <option value="7d">Last 7 Days</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="90d">Last 90 Days</option>
+            <select class="filter-select" id="analytics-range">
+              <option value="7d" ${(this._analyticsRange || "7d") === "7d" ? "selected" : ""}>Last 7 Days</option>
+              <option value="30d" ${(this._analyticsRange || "7d") === "30d" ? "selected" : ""}>Last 30 Days</option>
+              <option value="90d" ${(this._analyticsRange || "7d") === "90d" ? "selected" : ""}>Last 90 Days</option>
             </select>
           </div>
 
-          <div class="filter-group">
-            <label class="filter-label">
-              Chain Filter
-              <span class="help-icon" title="Filter analytics by specific chain">?</span>
-            </label>
-            <select class="filter-select" @change="${(e) => this.analyticsChainFilter = e.target.value}">
-              <option value="">All Chains</option>
-              ${this._chains ? Object.entries(this._chains).map(([id, ch]) => `<option value="${id}">${ch.name || id}</option>`).join('') : ''}
-            </select>
-          </div>
         </div>
 
         <div class="analytics-content">
@@ -3264,10 +2946,6 @@ class HouseVoicePanel extends HTMLElement {
           ` : `
             <div class="metrics-grid">
               ${this._renderMetricsWidget()}
-            </div>
-
-            <div class="analytics-section">
-              ${this._renderChainPerformance()}
             </div>
 
             <div class="analytics-section">
@@ -3312,7 +2990,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="metric-header">
           <span class="metric-icon">✅</span>
           <span class="metric-label">Success Rate</span>
-          <span class="help-icon" title="Percentage of chains that completed successfully">?</span>
+          <span class="help-icon" title="Percentage of executions that completed successfully">?</span>
         </div>
         <div class="metric-value">${successRate.toFixed(1)}%</div>
         <div class="metric-footer">
@@ -3325,7 +3003,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="metric-header">
           <span class="metric-icon">⏱️</span>
           <span class="metric-label">Avg Duration</span>
-          <span class="help-icon" title="Average time for chain execution">?</span>
+          <span class="help-icon" title="Average time per execution">?</span>
         </div>
         <div class="metric-value">${avgDuration.toFixed(1)}s</div>
         <div class="metric-footer">
@@ -3338,7 +3016,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="metric-header">
           <span class="metric-icon">🔄</span>
           <span class="metric-label">Total Runs</span>
-          <span class="help-icon" title="Total number of chain executions">?</span>
+          <span class="help-icon" title="Total number of executions">?</span>
         </div>
         <div class="metric-value">${totalRuns}</div>
         <div class="metric-footer">
@@ -3351,67 +3029,13 @@ class HouseVoicePanel extends HTMLElement {
         <div class="metric-header">
           <span class="metric-icon">⚠️</span>
           <span class="metric-label">Error Rate</span>
-          <span class="help-icon" title="Percentage of chains that failed">?</span>
+          <span class="help-icon" title="Percentage of executions that failed">?</span>
         </div>
         <div class="metric-value">${errorRate.toFixed(1)}%</div>
         <div class="metric-footer">
           <span class="metric-trend-icon">🔴</span>
           <span class="metric-trend-label">Monitor</span>
         </div>
-      </div>
-    `;
-  }
-
-
-    _renderChainPerformance() {
-    const chains = this.analyticsData?.chainPerformance || [];
-
-    if (chains.length === 0) {
-      return `
-        <div class="section-header">
-          <span class="section-icon">🏆</span>
-          <div class="section-info">
-            <h3 class="section-title">Chain Performance</h3>
-            <p class="section-subtitle">Ranked by success rate and speed</p>
-          </div>
-        </div>
-        <div class="empty-state">
-          <p>No chain performance data available yet</p>
-        </div>
-      `;
-    }
-
-    return `
-      <div class="section-header">
-        <span class="section-icon">🏆</span>
-        <div class="section-info">
-          <h3 class="section-title">Chain Performance</h3>
-          <p class="section-subtitle">Ranked by success rate and speed</p>
-        </div>
-      </div>
-
-      <div class="table-wrapper">
-        <div class="table-header">
-          <div class="table-cell rank-column">Rank</div>
-          <div class="table-cell">Chain Name</div>
-          <div class="table-cell">Success Rate</div>
-          <div class="table-cell">Avg Duration</div>
-          <div class="table-cell">Last Run</div>
-        </div>
-
-        ${chains.slice(0, 10).map((chain, idx) => `
-          <div class="table-row">
-            <div class="table-cell rank-column">
-              <span class="rank-badge rank-${idx}">${idx + 1}</span>
-            </div>
-            <div class="table-cell">${chain.name}</div>
-            <div class="table-cell">
-              <span class="badge badge-success">${chain.successRate.toFixed(1)}%</span>
-            </div>
-            <div class="table-cell">${chain.avgDuration.toFixed(2)}s</div>
-            <div class="table-cell">${new Date(chain.lastRun).toLocaleDateString('da-DK')}</div>
-          </div>
-        `).join('')}
       </div>
     `;
   }
@@ -3556,7 +3180,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="step-column-header">
             <span class="step-icon">📌</span>
             <span class="step-title">Most Used Step</span>
-            <span class="help-icon" title="Step used in most chains">?</span>
+            <span class="help-icon" title="Step used in most executions">?</span>
           </div>
           <div class="step-list">
             <div class="step-item step-item-rank-0">
@@ -3571,24 +3195,16 @@ class HouseVoicePanel extends HTMLElement {
 
 
   async _exportAnalyticsData() {
-    const stats = this._analytics.statistics || {};
-    const chains = this._analytics.chainPerformance || [];
+    const stats = this.analyticsData?.statistics || {};
     const csv = [
       "Analytics Data Export - " + new Date().toISOString(),
       "",
       "STATISTICS",
       "Total Executions," + (stats.total_executions || 0),
-      "Success Rate (%)," + ((stats.success_rate || 0).toFixed(1)),
+      "Success Rate (%)," + (stats.success_rate || 0).toFixed(1),
       "Failed Executions," + (stats.failed_executions || 0),
-      "Avg Duration (s)," + ((stats.avg_duration_seconds || 0).toFixed(2)),
-      "",
-      "CHAIN PERFORMANCE",
-      "Chain Name,Executions,Success Rate (%),Avg Duration (s)"
+      "Avg Duration (s)," + (stats.avg_duration_seconds || 0).toFixed(2),
     ];
-
-    chains.forEach(ch => {
-      csv.push(`"${ch.chain_name || ch.chain_id}",${ch.executions || 0},${(ch.success_rate || 0).toFixed(1)},${(ch.avg_duration_seconds || 0).toFixed(2)}`);
-    });
 
     const blob = new Blob([csv.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);

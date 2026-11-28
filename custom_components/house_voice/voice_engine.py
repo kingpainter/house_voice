@@ -1,4 +1,4 @@
-# VERSION = "3.13.0"
+# VERSION = "3.14.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -503,10 +503,9 @@ class VoiceEngine:
         try:
             runtime_data = getattr(self.entry, "runtime_data", None)
             if runtime_data and hasattr(runtime_data, "execution_history"):
-                # Record event in persistent history (chain context will be added separately)
+                # Record direct say in persistent history
                 asyncio.create_task(
                     runtime_data.execution_history.async_record_execution({
-                        "chain_id": "direct_say",  # Non-chain direct say
                         "status": status,
                         "steps": [history_entry],
                     })

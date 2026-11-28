@@ -1,6 +1,6 @@
 /**
  * House Voice Panel — Tooltips & Help Text Enhancement
- * Version: 3.13.0
+ * Version: 3.14.0
  * Description: Dynamic tooltip enhancement for panel UI elements
  *
  * This module adds helpful tooltips to all major UI elements in the House Voice panel.
@@ -29,14 +29,12 @@ const HOUSE_VOICE_TOOLTIPS = {
   
   // History Tab
   searchHistory: "Søg i alle TTS-afspilninger efter event ID eller besked.",
-  filterChain: "Filtrer efter hvilken automation/kæde der udløste afspilningen.",
   filterStatus: "Vis kun afspilninger med denne status (afsluttet, fejlet, blokeret, etc).",
   filterDate: "Vælg dato-interval for de afspilninger du vil se.",
   exportExecution: "Download fuld detaljer om denne afspilning som JSON.",
   
   // Analytics Tab
   analyticsDateRange: "Vælg periode for analytik-data (første til sidste dato).",
-  analyticsChainFilter: "Filtrer analytics efter en bestemt automation/kæde.",
   successRate: "Procentdel af afspilninger der lykkedes uden fejl eller blokering.",
   avgDuration: "Gennemsnitlig varighed af afspilninger i denne periode.",
   

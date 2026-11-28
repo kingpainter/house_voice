@@ -1,7 +1,7 @@
 # House Voice — Features & User Guide
 
-**Version:** 3.13.0  
-**Last Updated:** 2026-09-26
+**Version:** 3.14.0  
+**Last Updated:** 2026-11-28
 
 ---
 
@@ -149,7 +149,6 @@ Critical events always play (for alarms, emergencies).
 ### Filtering
 
 Use filter panel to find executions:
-- **Chain ID** — Filter by automation
 - **Status** — completed, failed, in_progress, blocked
 - **Date Range** — select dates
 - **Search** — search event names and errors
@@ -168,10 +167,6 @@ Click download icon on any execution to get JSON export.
 - Total executions
 - Success rate
 - Average duration
-
-**Chain Performance:**
-- Ranked by speed/failures
-- Execution counts
 
 **Step Analytics:**
 - Top-10 failing steps
@@ -259,4 +254,4 @@ data:
 
 ---
 
-**Version:** 3.13.0 | **Last Updated:** 2026-09-26
+**Version:** 3.14.0 | **Last Updated:** 2026-11-28

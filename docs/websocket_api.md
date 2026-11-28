@@ -1,8 +1,8 @@
 # House Voice — WebSocket API Documentation
 
-**Version:** 3.13.0  
+**Version:** 3.14.0  
 **Last Updated:** 2026-09-26  
-**Scope:** All 19 core WebSocket commands for the House Voice sidebar panel
+**Scope:** All 18 core WebSocket commands for the House Voice sidebar panel
 
 ---
 
@@ -23,7 +23,7 @@ hass.connection.subscribeMessage(
 - **Groups Management** (3 commands) — Manage speaker groups
 - **Conditions Library** (3 commands) — Manage conditional playback rules
 - **History Viewer** (2 commands) — Query and filter execution history
-- **Analytics Dashboard** (4 commands) — Aggregated statistics and performance metrics
+- **Analytics Dashboard** (3 commands) — Aggregated statistics and performance metrics
 - **Media Players** (1 command) — List available speakers
 - **Execution History** (1 command) — List execution records
 
@@ -188,7 +188,6 @@ Query persistent execution history with advanced filtering.
 **Parameters:**
 | Parameter | Type | Required |
 |-----------|------|----------|
-| `chain_id` | string | No |
 | `status` | string | No |
 | `start_date` | string | No |
 | `end_date` | string | No |
@@ -214,21 +213,11 @@ Retrieve aggregated performance statistics.
 
 **Type:** Query
 
-**Parameters:** `start_date`, `end_date`, `chain_id` (optional, string)
+**Parameters:** `start_date`, `end_date` (optional, string)
 
 ---
 
-### 6.2 `house_voice/get_chain_performance`
-
-List chains ranked by execution performance.
-
-**Type:** Query
-
-**Parameters:** `start_date`, `end_date`, `limit` (optional, int, default 10)
-
----
-
-### 6.3 `house_voice/get_step_analytics`
+### 6.2 `house_voice/get_step_analytics`
 
 Retrieve top-10 analytics for individual steps.
 
@@ -238,7 +227,7 @@ Retrieve top-10 analytics for individual steps.
 
 ---
 
-### 6.4 `house_voice/get_execution_timeline`
+### 6.3 `house_voice/get_execution_timeline`
 
 Retrieve execution records for visualization.
 
@@ -247,7 +236,6 @@ Retrieve execution records for visualization.
 **Parameters:**
 | Parameter | Type | Required | Default |
 |-----------|------|----------|---------|
-| `chain_id` | string | Yes | — |
 | `limit` | int | No | 50 |
 
 ---
@@ -307,6 +295,7 @@ All commands return errors in this format:
 ---
 
 **Version History:**
+- 3.14.0 (2026-11-28) — Chain feature removed: `get_chain_performance` removed, `chain_id` dropped from history and timeline
 - 3.13.0 (2026-09-26) — Phase 9 analytics commands added
 - 3.11.0 (2026-09-25) — Phase 8 execution history viewer
 - 3.7.0 (2026-09-24) — Phase 7 parallel execution
