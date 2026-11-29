@@ -248,7 +248,7 @@ def read_entity(
         value_text = _value_text(entity, state)
         if verdict == STATUS_OK:
             return _fact(entity, group, STATUS_OK, value_text, None)
-        text = str(_attr(entity, "hv_text") or f"{name} kræver opmærksomhed").strip()
+        text = str(_attr(entity, "hv_text") or f"{name} needs attention").strip()
         return _fact(entity, group, verdict, value_text, text)
 
     if group == "lock":
