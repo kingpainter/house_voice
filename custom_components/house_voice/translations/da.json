@@ -14,11 +14,12 @@
     "step": {
       "init": {
         "title": "House Voice – Indstillinger",
-        "description": "Konfigurer stille timer og TTS-entiteten. I stille timer afspilles kun **critical** prioritets-beskeder.",
+        "description": "Konfigurer stille timer og TTS-entiteten. I stille timer afspilles kun **critical** prioritets-beskeder, og pushede pakker afspilles aldrig.",
         "data": {
           "quiet_hours_start": "Stille timer starter (time, 0–23)",
           "quiet_hours_end": "Stille timer slutter (time, 0–23)",
-          "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)"
+          "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)",
+          "presence_persons": "Personer der tæller som hjemme (person-entiteter). Push droppes, når alle er væk. Lad stå tomt for aldrig at droppe pga. fravær."
         }
       }
     }
@@ -45,6 +46,20 @@
     }
   },
   "services": {
+    "push_briefing": {
+      "name": "Push briefing",
+      "description": "Afspil en pakke sendt af en integration. Droppes i stille timer eller når ingen er hjemme. Returnerer ét resultat.",
+      "fields": {
+        "packet": {
+          "name": "Pakke",
+          "description": "Pakke med version, source, valgfri lang og items. Se House Voice API-kontrakten."
+        },
+        "speakers": {
+          "name": "Højttalere",
+          "description": "En eller flere media_player entity ID'er eller gruppe-referencer (prefix med 'group:')."
+        }
+      }
+    },
     "say": {
       "name": "Afspil voice event",
       "description": "Afspil et gemt voice event via dets ID.",

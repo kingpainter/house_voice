@@ -25,12 +25,11 @@ def mock_config_entry():
 
 @pytest.mark.asyncio
 async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry):
-    """Setup registers all HA services (say, say_text, add, delete, test, run_briefing, acknowledge = 7)."""
+    """Setup registers all HA services (say, say_text, add, delete, test, test_sensor, acknowledge, push_briefing = 8)."""
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
-         patch("custom_components.house_voice.HouseVoiceBriefings", return_value=_briefings_mock()), \
-         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_briefings_mock()), \
+         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_storage_mock()), \
          patch("custom_components.house_voice.HouseVoiceExecutionHistory") as mock_history_cls, \
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \
@@ -66,7 +65,7 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
 
     assert result is True
     # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_register.call_count == 7
+    assert mock_hass.services.async_register.call_count == 8
 
     registered = {
         call[0][1]
@@ -84,8 +83,7 @@ async def test_async_setup_entry_stores_data(mock_hass, mock_config_entry):
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
-         patch("custom_components.house_voice.HouseVoiceBriefings", return_value=_briefings_mock()), \
-         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_briefings_mock()), \
+         patch("custom_components.house_voice.HouseVoiceHabits", return_value=_storage_mock()), \
          patch("custom_components.house_voice.HouseVoiceExecutionHistory") as mock_history_cls, \
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \
@@ -147,11 +145,11 @@ async def test_async_unload_entry_removes_services(mock_hass, mock_config_entry)
 
     assert result is True
     # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_remove.call_count == 7
+    assert mock_hass.services.async_remove.call_count == 8
     assert DOMAIN not in mock_hass.data
 
 
-def _briefings_mock():
+def _storage_mock():
     """Fake briefings storage so setup does not touch the real HA Store."""
     mock = MagicMock()
     mock.async_load = AsyncMock()

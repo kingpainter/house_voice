@@ -1,4 +1,4 @@
-# VERSION = "3.21.1"
+# VERSION = "4.0.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -11,8 +11,8 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -29,14 +29,15 @@ from .const import (
 )
 from .groups import HouseVoiceGroups
 from .panel import async_register_panel, async_unregister_panel
-from .storage import HouseVoiceBriefings, HouseVoiceConditions, HouseVoiceHabits, HouseVoiceStorage, HouseVoiceExecutionHistory
+from .storage import HouseVoiceConditions, HouseVoiceHabits, HouseVoiceStorage, HouseVoiceExecutionHistory
 from .voice_engine import VoiceEngine
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
 from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants  # noqa: E402
-from .const import SERVICE_ACKNOWLEDGE, SERVICE_BRIEFING  # noqa: E402
+from .const import CONF_PRESENCE_PERSONS, SERVICE_ACKNOWLEDGE, SERVICE_PUSH_BRIEFING, SERVICE_TEST_SENSOR  # noqa: E402
+from .verdict import compose, read_entity  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
@@ -60,7 +61,6 @@ class HouseVoiceRuntimeData:
     engine: VoiceEngine
     sensor: Any | None = None
     panel_registered: bool = False
-    briefings: Any | None = None
     habits: Any | None = None
 
 
@@ -70,7 +70,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     storage     = HouseVoiceStorage(hass)
     groups      = HouseVoiceGroups(hass)
     conditions  = HouseVoiceConditions(hass)
-    briefings   = HouseVoiceBriefings(hass)
     habits      = HouseVoiceHabits(hass)
     execution_history = HouseVoiceExecutionHistory(hass)  # Sprint 6
 
@@ -78,7 +77,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await storage.async_load()
         await groups.async_load()
         await conditions.async_load()
-        await briefings.async_load()
         await habits.async_load()
         await execution_history.async_load()  # Sprint 6
     except Exception as err:
@@ -86,8 +84,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             f"House Voice: failed to load storage: {err}"
         ) from err
 
-    engine = VoiceEngine(hass, storage, groups, entry, briefings=briefings, habits=habits)
+    engine = VoiceEngine(hass, storage, groups, entry, habits=habits)
     engine.start()
+    if not entry.options.get(CONF_PRESENCE_PERSONS):
+        _LOGGER.warning("House Voice: no presence persons selected, pushes are never dropped for absence")
 
     entry.runtime_data = HouseVoiceRuntimeData(
         storage=storage,
@@ -95,7 +95,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         conditions=conditions,
         execution_history=execution_history,  # Sprint 6
         engine=engine,
-        briefings=briefings,
         habits=habits,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -205,19 +204,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # ── Register WebSocket API ─────────────────────────────────────────────
     async_register_websocket_commands(hass)
 
-    async def handle_briefing(call) -> None:
-        """Handle house_voice.run_briefing – compose and speak a briefing now."""
-        try:
-            await engine.run_briefing(call.data["briefing"], scheduled=False)
-        except Exception as err:
-            _LOGGER.error("House Voice: service 'run_briefing' failed for '%s': %s", call.data["briefing"], err)
-            raise
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_BRIEFING, handle_briefing,
-        schema=vol.Schema({vol.Required("briefing"): cv.string})
-    )
-
     async def handle_acknowledge(call) -> None:
         """Handle house_voice.acknowledge – stop repeating an event."""
         engine.acknowledge(call.data["event"])
@@ -225,6 +211,61 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(
         DOMAIN, SERVICE_ACKNOWLEDGE, handle_acknowledge,
         schema=vol.Schema({vol.Required("event"): cv.string})
+    )
+
+    async def handle_test_sensor(call) -> None:
+        """Handle house_voice.test_sensor – speak what a sensor's hv_status and hv_text say."""
+        entity_id = call.data["entity_id"]
+        state = hass.states.get(entity_id)
+        if state is None:
+            raise HomeAssistantError(f"House Voice: entity '{entity_id}' not found")
+        snapshot = {
+            "entity_id": entity_id,
+            "name": state.attributes.get("friendly_name") or entity_id,
+            "state": state.state,
+            "unit": state.attributes.get("unit_of_measurement"),
+            "device_class": state.attributes.get("device_class"),
+            "hv_status": state.attributes.get("hv_status"),
+            "hv_text": state.attributes.get("hv_text"),
+        }
+        fact = read_entity(snapshot)
+        message = compose([fact] if fact else [])
+        if not message:
+            raise HomeAssistantError(f"House Voice: '{entity_id}' has no hv_text to speak (status: {snapshot['hv_status']})")
+        try:
+            await engine.say_text(
+                message=message,
+                speakers=call.data["speakers"],
+                priority=call.data.get("priority", DEFAULT_PRIORITY),
+                volume=DEFAULT_VOLUME,
+            )
+        except Exception as err:
+            _LOGGER.error("House Voice: service 'test_sensor' failed for '%s': %s", entity_id, err)
+            raise
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_TEST_SENSOR, handle_test_sensor,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("speakers"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("priority", default=DEFAULT_PRIORITY): vol.In(list(PRIORITIES)),
+        })
+    )
+
+    async def handle_push_briefing(call) -> dict:
+        """Handle house_voice.push_briefing – speak a packet pushed by an integration.
+
+        Returns one result: spoken, dropped_quiet_hours, dropped_nobody_home or rejected.
+        """
+        return await engine.push_briefing(call.data["packet"], call.data["speakers"])
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_PUSH_BRIEFING, handle_push_briefing,
+        schema=vol.Schema({
+            vol.Required("packet"): dict,
+            vol.Required("speakers"): vol.All(cv.ensure_list, [cv.string]),
+        }),
+        supports_response=SupportsResponse.ONLY,
     )
 
     # ── Register sidebar panel ─────────────────────────────────────────────
@@ -246,7 +287,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     async_unregister_panel(hass, entry)
 
-    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_BRIEFING, SERVICE_ACKNOWLEDGE):
+    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_TEST_SENSOR, SERVICE_ACKNOWLEDGE, SERVICE_PUSH_BRIEFING):
         hass.services.async_remove(DOMAIN, service)
 
     _LOGGER.info("House Voice Manager v%s unloaded", VERSION)

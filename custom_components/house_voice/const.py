@@ -1,16 +1,15 @@
-# VERSION = "3.21.1"
+# VERSION = "4.0.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "3.21.1"
+VERSION = "4.0.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
 STORAGE_VERSION         = 1
 STORAGE_GROUPS_KEY      = "house_voice_groups"
 STORAGE_CONDITIONS_KEY  = "house_voice_conditions"
-STORAGE_BRIEFINGS_KEY   = "house_voice_briefings"
 STORAGE_HABITS_KEY      = "house_voice_habits"
 
 # Services
@@ -18,9 +17,10 @@ SERVICE_SAY       = "say"
 SERVICE_SAY_TEXT  = "say_text"
 SERVICE_ADD       = "add_event"
 SERVICE_DELETE    = "delete_event"
-SERVICE_BRIEFING  = "run_briefing"
 SERVICE_ACKNOWLEDGE = "acknowledge"
 SERVICE_TEST      = "test_event"
+SERVICE_TEST_SENSOR = "test_sensor"
+SERVICE_PUSH_BRIEFING = "push_briefing"
 
 # Panel
 PANEL_TITLE    = "House Voice"
@@ -39,6 +39,7 @@ CUSTOM_COMPONENTS = "custom_components"
 CONF_QUIET_START   = "quiet_hours_start"
 CONF_QUIET_END     = "quiet_hours_end"
 CONF_TTS_ENTITY    = "tts_entity"
+CONF_PRESENCE_PERSONS = "presence_persons"
 
 # Defaults
 DEFAULT_QUIET_START = 22

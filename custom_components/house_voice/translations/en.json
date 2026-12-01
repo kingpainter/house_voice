@@ -14,11 +14,12 @@
     "step": {
       "init": {
         "title": "House Voice – Options",
-        "description": "Configure quiet hours and the TTS entity. During quiet hours only **critical** priority events are spoken.",
+        "description": "Configure quiet hours and the TTS entity. During quiet hours only **critical** priority events are spoken, and pushed packets are never spoken.",
         "data": {
           "quiet_hours_start": "Quiet hours start (hour, 0–23)",
           "quiet_hours_end": "Quiet hours end (hour, 0–23)",
-          "tts_entity": "TTS entity ID (e.g. tts.home_assistant_cloud)"
+          "tts_entity": "TTS entity ID (e.g. tts.home_assistant_cloud)",
+          "presence_persons": "People who count as home (person entities). Pushes are dropped when all of them are away. Leave empty to never drop for absence."
         }
       }
     }
@@ -45,6 +46,20 @@
     }
   },
   "services": {
+    "push_briefing": {
+      "name": "Push briefing",
+      "description": "Speak a packet pushed by an integration. Dropped during quiet hours or when nobody is home. Returns one result.",
+      "fields": {
+        "packet": {
+          "name": "Packet",
+          "description": "Packet with version, source, optional lang and items. See the House Voice API contract."
+        },
+        "speakers": {
+          "name": "Speakers",
+          "description": "One or more media_player entity IDs or group references (prefix with 'group:')."
+        }
+      }
+    },
     "say": {
       "name": "Say voice event",
       "description": "Speak a stored voice event by ID.",

@@ -83,13 +83,16 @@ Services only confirm that a message was accepted. Use the [bus events](events.m
 
 ---
 
-### `house_voice.run_briefing`
+### `house_voice.push_briefing`
 
-Sammensæt og afspil en briefing nu. Planlægning og presence-regel ignoreres, og kørslen tæller ikke som dagens kørsel.
+En integration sender en færdig pakke. House Voice oversætter ikke og gemmer ikke teksten. Den tjekker stille timer og tilstedeværelse og taler punkterne i rækkefølgen alarm, warn, ok, adskilt af mellemrum. Teksten ændres aldrig.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `briefing` | string | Yes | ID på briefingen |
+| `packet` | object | Yes | `{version: 1, source, lang?, items: [{status: alarm\|warn\|ok, text}]}`. `lang` logges kun |
+| `speakers` | list | Yes | Mindst én højttaler eller gruppe |
+
+Tjenesten returnerer ét resultat pr. kald: `spoken`, `dropped_quiet_hours`, `dropped_nobody_home` eller `rejected` (med en `error`-tekst). Der er ingen kø.
 
 ---
 

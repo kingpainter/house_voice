@@ -1,4 +1,4 @@
-# VERSION = "3.21.1"
+# VERSION = "4.0.0"
 # File: sensor.py
 # Description: Statistics sensor for House Voice Manager – counts TTS messages today
 #              v3.3.1: registers itself on entry.runtime_data instead of hass.data[DOMAIN].
@@ -8,10 +8,13 @@ from __future__ import annotations
 import logging
 from datetime import date
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
+
+from .const import CONF_PRESENCE_PERSONS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,7 +28,7 @@ async def async_setup_entry(
     sensor = HouseVoiceTodaySensor()
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
-    async_add_entities([sensor])
+    async_add_entities([sensor, HouseVoiceStateSensor(hass, entry)])
 
 
 class HouseVoiceTodaySensor(SensorEntity):
@@ -51,4 +54,51 @@ class HouseVoiceTodaySensor(SensorEntity):
             self._count = 0
             self._today = today
         self._count += 1
+        self.async_write_ha_state()
+
+
+class HouseVoiceStateSensor(SensorEntity):
+    """House Voice state for integrations: ready, quiet_hours or away.
+
+    An integration reads this before it pushes, so it does not send packets that
+    would be dropped. The value is recomputed every minute and whenever a selected
+    person changes state. The engine is the single source of the rule.
+    """
+
+    _attr_name = "House Voice State"
+    _attr_unique_id = "house_voice_state"
+    _attr_icon = "mdi:home-account"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["ready", "quiet_hours", "away"]
+    _attr_should_poll = False
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self._hass = hass
+        self._entry = entry
+
+    @property
+    def native_value(self) -> str | None:
+        """Current state, or None while the integration is still loading."""
+        runtime_data = getattr(self._entry, "runtime_data", None)
+        if runtime_data is None or runtime_data.engine is None:
+            return None
+        return runtime_data.engine.house_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Refresh every minute, and when a selected person changes state."""
+        persons = list(self._entry.options.get(CONF_PRESENCE_PERSONS) or [])
+        if persons:
+            self.async_on_remove(
+                async_track_state_change_event(self._hass, persons, self._on_person_change)
+            )
+        self.async_on_remove(async_track_time_change(self._hass, self._on_tick, second=0))
+
+    @callback
+    def _on_person_change(self, event) -> None:
+        """A selected person changed state."""
+        self.async_write_ha_state()
+
+    @callback
+    def _on_tick(self, now) -> None:
+        """Minute tick, so quiet hours that start or end are reflected."""
         self.async_write_ha_state()

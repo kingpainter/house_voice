@@ -1,18 +1,22 @@
-## [Unreleased]
+## [4.0.0] - 2026-12-01
+
+### Breaking
+- **Briefing pull API removed.** `house_voice.run_briefing` and the WebSocket commands `house_voice/list_briefings`, `save_briefing`, `delete_briefing`, `run_briefing`, `get_reader_settings` and `save_reader_settings` are gone. Integrations send a packet with `house_voice.push_briefing` instead.
+- House Voice no longer composes, schedules or stores briefings, and does not translate them. An integration decides what to say and when, and sends the finished text.
+- Pull sources, reader types, area suggestions and the optional AI rephrase are removed.
 
 ### Added
-- **Combined reader:** one reader in House Voice covers lock, door/window, temperature, humidity, CO₂, thermostats below target and upcoming calendar events. Integrations no longer need their own readers.
-- **Reader switches:** the Briefinger tab has a "⚙ Læsere" block with one on/off switch per reader type and "Brug integrationens vurdering". Stored in config entry options (`readers`, `use_verdict`).
-- **Calendar info:** `calendar.*` events starting within 12 hours are spoken as information (`info`). They are spoken after problems and never count as warnings.
-- **WebSocket commands:** `house_voice/get_reader_settings` and `house_voice/save_reader_settings`.
+- **`house_voice.push_briefing`**: an integration pushes a packet `{version: 1, source, lang?, items: [{status: alarm|warn|ok, text}]}` together with `speakers`. Items are spoken in order alarm, warn, ok, joined by spaces. Text is never changed. The service returns one result: `spoken`, `dropped_quiet_hours`, `dropped_nobody_home` or `rejected`.
+- **`sensor.house_voice_state`** with the states `ready`, `quiet_hours` and `away`. Quiet hours take precedence over away.
+- **Presence persons** option: pick `person.*` entities. The house is away only when all of them are `not_home`. Unknown or unavailable states count as present. A startup warning is logged when none are selected.
 
 ### Changed
-- An integration's `hv_status` and `hv_text` take precedence over House Voice's own rules, unless "Brug integrationens vurdering" is off. `hv_status` is optional.
-- CO₂ thresholds: warning from 1000 ppm, alarm above 1500 ppm. Thresholds can be set per source.
-- Area suggestions count CO₂ and thermostats too.
+- Pushed packets are never spoken during quiet hours, whatever their status. The critical-only rule still applies to events.
+- The panel no longer shows the Briefinger tab or habit suggestions. Pending acknowledgements stay. Habit data and its WebSocket commands are kept in the backend.
 
-### Fixed
-- `test_diagnostics` pins the clock for both modules, so the quiet-hours check no longer depends on the time of day.
+### Removed
+- Dead code: `briefing_meta.py`, the pull part of `briefing_sources.py` (its `read_entity` and `compose` now live in `verdict.py`), and the briefing storage class.
+- Unreleased reader, calendar-info and CO₂-threshold work from 3.21.1 onward was never shipped and is removed with the pull sources.
 
 ## [3.21.1] - 2026-11-28
 

@@ -151,16 +151,53 @@ test_event:
       selector:
         text:
 
-run_briefing:
-  name: Run briefing
-  description: Compose and speak a briefing now. Ignores its schedule and presence rule.
+test_sensor:
+  name: Test sensor text
+  description: Speak the hv_status and hv_text of a sensor, so you can hear what House Voice would say for it.
   fields:
-    briefing:
-      name: Briefing
-      description: ID of the briefing to run.
+    entity_id:
+      name: Sensor
+      description: The entity whose hv_status and hv_text to speak.
+      required: true
+      example: sensor.indeklima_badevaerlse_status
+      selector:
+        entity:
+    speakers:
+      name: Speakers
+      description: One or more media_player entity IDs or group references (prefix with 'group:').
+      required: true
+      example: media_player.stue
+      selector:
+        text:
+          multiple: true
+    priority:
+      name: Priority
+      description: Priority level - info, normal or critical.
+      default: normal
+      selector:
+        select:
+          options:
+            - info
+            - normal
+            - critical
+
+push_briefing:
+  name: Push briefing
+  description: Speak a packet pushed by an integration. Dropped during quiet hours or when nobody is home. Returns one result (spoken, dropped_quiet_hours, dropped_nobody_home or rejected).
+  fields:
+    packet:
+      name: Packet
+      description: 'Packet with version (1), source, optional lang, and items (status alarm, warn or ok, and text). See the House Voice API contract.'
+      required: true
+      selector:
+        object:
+    speakers:
+      name: Speakers
+      description: One or more media_player entity IDs or group references (prefix with 'group:').
       required: true
       selector:
         text:
+          multiple: true
 
 acknowledge:
   name: Acknowledge

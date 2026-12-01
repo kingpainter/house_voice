@@ -1,4 +1,4 @@
-# VERSION = "3.21.1"
+# VERSION = "4.0.0"
 # File: config_flow.py
 # Description: Config Flow + Options Flow for House Voice Manager.
 #              Config flow: no fields – user just clicks Submit to install.
@@ -12,6 +12,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
 
 try:
     from homeassistant.config_entries import ConfigFlowResult  # HA >= 2024.4
@@ -19,6 +20,7 @@ except ImportError:
     ConfigFlowResult = FlowResult  # type: ignore[misc,assignment]
 
 from .const import (
+    CONF_PRESENCE_PERSONS,
     CONF_QUIET_END,
     CONF_QUIET_START,
     CONF_TTS_ENTITY,
@@ -79,6 +81,7 @@ class HouseVoiceOptionsFlow(OptionsFlow):
         current_start = self._config_entry.options.get(CONF_QUIET_START, DEFAULT_QUIET_START)
         current_end   = self._config_entry.options.get(CONF_QUIET_END,   DEFAULT_QUIET_END)
         current_tts   = self._config_entry.options.get(CONF_TTS_ENTITY,  DEFAULT_TTS_ENTITY)
+        current_persons = list(self._config_entry.options.get(CONF_PRESENCE_PERSONS, []))
 
         return self.async_show_form(
             step_id="init",
@@ -90,6 +93,9 @@ class HouseVoiceOptionsFlow(OptionsFlow):
                     int, vol.Range(min=0, max=23)
                 ),
                 vol.Required(CONF_TTS_ENTITY, default=current_tts): str,
+                vol.Optional(CONF_PRESENCE_PERSONS, default=current_persons): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="person", multiple=True)
+                ),
             }),
             description_placeholders={
                 "quiet_start": str(current_start),

@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration that centralizes all text-to-speech (TTS) output in your home. Instead of calling media players directly in automations, you define named voice events and trigger them with a single service call.
 
-**Version:** 3.21.1 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
+**Version:** 4.0.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
 
 ---
 
@@ -26,12 +26,11 @@ A Home Assistant custom integration that centralizes all text-to-speech (TTS) ou
 - 🌍 **Translations** – full English and Danish support
 - 🏷️ **Areas and tags** – filter events by Home Assistant area and free-text tags
 - 🎲 **Message variants** – an event can have alternative texts; one is picked at random, never the same twice in a row
-- 🌅 **Briefings** – spoken morning, midday or evening summaries composed from chosen events, with presence and weekday rules
-- 🧭 **Habits** – arrival and departure patterns per person, weekday and hour, suggested for your approval
+- 📣 **Push briefings** – integrations push packets of status texts; House Voice speaks them in order and respects quiet hours and presence
+- 🧭 **Presence counts** – arrival and departure patterns per person, weekday and hour, stored locally
 - 🔁 **Repeat until acknowledged** – critical events repeat until someone acknowledges them
 - 🔈 **Fallback speakers** – if a group fails, each speaker is tried on its own
 - 🎛️ **Lovelace card** – `custom:house-voice-card` for ad hoc messages and acknowledgement
-- 🤖 **Optional AI** – briefings can be rephrased by your HA conversation agent (off by default)
 
 ---
 
@@ -154,13 +153,22 @@ data:
 
 ---
 
-### `house_voice.run_briefing`
-Compose and speak a briefing now. Ignores its schedule and presence rule.
+### `house_voice.push_briefing`
+An integration pushes a finished packet. House Voice checks quiet hours and presence, then speaks the items in order: alarm, warn, ok. It returns one result and never changes the text.
 
 ```yaml
-service: house_voice.run_briefing
+service: house_voice.push_briefing
 data:
-  briefing: morgen
+  speakers: [media_player.kok]
+  packet:
+    version: 1
+    source: indeklima
+    lang: da
+    items:
+      - status: warn
+        text: Stuen er for varm
+      - status: ok
+        text: Alt andet er normalt
 ```
 
 ### `house_voice.acknowledge`
@@ -295,21 +303,22 @@ If TTS fails, a **Repair issue** is automatically created in Home Assistant unde
 
 ---
 
-## Briefings
+## Push briefings
 
-A briefing is spoken at a set time and composed from the events you choose, in order. Each event contributes its message (or one of its variants), rendered as a template. Events whose conditions are not met are skipped.
+An integration decides what to say and when. It builds a packet and calls `house_voice.push_briefing`. House Voice does not translate, compose or store the text.
 
-- **Time:** HH:MM and a slot (morning, midday or evening, for display)
-- **Presence:** always, when anyone is home, or when nobody is home (based on `person.*` entities)
-- **Weekdays:** optional; leave empty for every day
-- **Once per day:** scheduled briefings run at most once per day
-- **AI (optional):** `use_ai` lets the default HA conversation agent rephrase the text. It adds no facts and falls back to the plain text on error. Off by default.
+- **Packet:** `version` (1), `source`, optional `lang` (logged only), and `items` of `{status: alarm|warn|ok, text}`
+- **Order:** items are spoken alarm first, then warn, then ok, joined by spaces. Text is never changed.
+- **Quiet hours:** a pushed packet is never spoken during quiet hours, whatever its status
+- **Away:** a packet is dropped when everyone in the presence list is `not_home`. With no presence persons selected, the house counts as occupied and a warning is logged at startup.
+- **Result:** one result per call: `spoken`, `dropped_quiet_hours`, `dropped_nobody_home` or `rejected`. Nothing is queued.
+- **State:** `sensor.house_voice_state` shows `ready`, `quiet_hours` or `away`. Quiet hours take precedence over away.
 
-Create briefings in the panel under **Events → 🌅 Briefinger**, or run one with `house_voice.run_briefing`.
+Presence persons are chosen in the integration options. Unknown or unavailable states count as present.
 
 ## Habits and presence
 
-Arrivals and departures of `person.*` entities are counted per person, weekday and hour. Counts are stored locally in Home Assistant. When a pattern has happened on at least 3 days and on at least 60 % of the eligible weekdays, it is suggested at the top of the Briefinger tab. Nothing is created automatically: you approve a suggestion, which opens a briefing draft, or dismiss it.
+Arrivals and departures of `person.*` entities are counted per person, weekday and hour and stored locally in Home Assistant. The panel no longer shows habit suggestions.
 
 ## Repeat until acknowledged
 

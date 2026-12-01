@@ -121,27 +121,6 @@ function addTooltipToClass(root, className, tooltip) {
 }
 
 
-// Labels for area suggestions. Must match SUGGEST_LABEL in briefing_sources.py.
-const SUGGEST_LABEL = {
-  lock: "låse",
-  door: "døre/vinduer",
-  temperature: "temperatur",
-  humidity: "fugtighed",
-  co2: "CO₂",
-  climate: "termostater",
-};
-
-// Reader types House Voice can read from HA states, with the label shown in the panel.
-const READER_LABEL = {
-  lock: "Låse",
-  door: "Døre og vinduer",
-  temperature: "Temperatur",
-  humidity: "Luftfugtighed",
-  co2: "CO₂",
-  climate: "Termostater under mål",
-  calendar: "Kalender (kommende)",
-};
-
 class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
@@ -153,10 +132,7 @@ class HouseVoicePanel extends HTMLElement {
     this._conditions    = {};      // { id: { label, entity_id, state } }
     this._players       = [];
     this._history       = [];
-    this._tab           = "events";       // "events" | "briefings" | "groups" | "history"
-    this._briefings = {};
-    this._bDraft   = null;
-    this._suggestions = [];
+    this._tab           = "events";       // "events" | "groups" | "history"
     this._pending = {};
     this._editingId     = null;
     this._editingGroup  = null;
@@ -211,6 +187,7 @@ class HouseVoicePanel extends HTMLElement {
         this._loadConditions(),
         this._loadPlayers(),
         this._loadHistory(),
+        this._loadPending(),
       ]);
     } finally {
       this._loading = false;
@@ -866,493 +843,31 @@ class HouseVoicePanel extends HTMLElement {
 
   // ── Condition library section (events tab) ─────────────────────────────────
 
-  _briefingCardHTML(id, b) {
-    const slotLabel = { morning: "🌅 Morgen", midday: "☀️ Middag", evening: "🌙 Aften" };
-    const presenceLabel = { always: "altid", anyone_home: "når nogen er hjemme", nobody_home: "når ingen er hjemme" };
-    const sourceCount = (b.sources || []).length;
-    const eventCount = (b.components || []).length;
-    const missing = (b.components || []).filter(c => !this._events[c]).length;
-    const speakerCount = (b.speakers || []).length;
-    const lastRun = b.last_run ? `Sidst kørt ${this._esc(String(b.last_run))}` : "Ikke kørt endnu";
-    return `
-      <div class="briefing-card ${b.enabled === false ? "disabled" : ""}">
-        <div class="bc-head">
-          <div class="bc-time">${this._esc(b.time)}</div>
-          <div class="bc-title">
-            <strong>${this._esc(b.name)}</strong>
-            <span class="hint">${slotLabel[b.slot] || this._esc(b.slot)} · ${presenceLabel[b.presence] || this._esc(b.presence)}</span>
-          </div>
-          ${b.enabled === false ? `<span class="badge">Slået fra</span>` : ""}
-        </div>
-        <div class="bc-meta">
-          ${this._weekdaysLabel(b.weekdays)}
-          <span class="badge badge-tag">👥 ${speakerCount}</span>
-          <span class="badge badge-tag">🧩 ${eventCount + sourceCount}</span>
-          ${missing ? `<span class="badge">⚠ ${missing} mangler</span>` : ""}
-        </div>
-        <div class="hint">${lastRun}</div>
-        <div class="card-actions">
-          <button class="btn-small" data-brun="${this._esc(id)}">▶ Afspil nu</button>
-          <button class="btn-small" data-bedit="${this._esc(id)}">✎ Rediger</button>
-          <button class="btn-small" data-bdel="${this._esc(id)}">🗑 Slet</button>
-        </div>
-      </div>`;
-  }
-
-  _briefingsHTML() {
-    const entries = Object.entries(this._briefings).sort(([, a], [, b]) => (a.time || "").localeCompare(b.time || ""));
-    const body = entries.length
-      ? `<div class="briefing-grid">${entries.map(([id, b]) => this._briefingCardHTML(id, b)).join("")}</div>`
-      : `<div class="empty-state">
-           <div class="es-icon">🌅</div>
-           <p>Ingen briefinger endnu.</p>
-           <p class="hint">En briefing samler hændelser og smarte kilder og læser dem op på et fast tidspunkt.</p>
-           <button class="btn-primary" id="btn-new-briefing">＋ Opret den første</button>
-         </div>`;
-    return `
-      ${this._habitsHTML()}
-      <div class="briefing-header">
-        <div>
-          <h3 class="bh-title">Briefinger</h3>
-          <span class="hint">Læser situationen op på faste tidspunkter</span>
-        </div>
-        ${entries.length ? `<button class="btn-primary" id="btn-new-briefing">＋ Ny briefing</button>` : ""}
-      </div>
-      ${body}
-      ${this._readersHTML()}`;
-  }
-
-  _briefingFormHTML() {
-    const d = this._bDraft;
-    const selected = d.components || [];
-    const available = Object.keys(this._events).sort().filter(id => !selected.includes(id));
-    const selectedRows = selected.map((id, i) => `
-      <div class="comp-row">
-        <span>${i + 1}. ${this._esc(id)}</span>
-        <span class="comp-btns">
-          <button type="button" data-bup="${i}" ${i === 0 ? "disabled" : ""}>↑</button>
-          <button type="button" data-bdown="${i}" ${i === selected.length - 1 ? "disabled" : ""}>↓</button>
-          <button type="button" data-bremove="${i}">✕</button>
-        </span>
-      </div>`).join("");
-    const availableChips = available.map(id => `<button type="button" class="chip" data-badd="${this._esc(id)}">＋ ${this._esc(id)}</button>`).join("");
-    const kindOpts = [["area", "Område"], ["tag", "Tag"], ["domain", "Type"], ["entity", "Enkelt enhed"]];
-    const domainChoices = ["lock", "binary_sensor", "sensor"];
-    const sourceRows = (d.sources || []).map((src, i) => {
-      const kindSel = `<select class="s-kind input" data-sidx="${i}">${kindOpts.map(([v, l]) =>
-        `<option value="${v}" ${src.kind === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-      let valueField;
-      if (src.kind === "area") {
-        valueField = `<select class="s-value input">${this._areaOptionsHTML(src.value)}</select>`;
-      } else if (src.kind === "domain") {
-        valueField = `<select class="s-value input">${domainChoices.map(v =>
-          `<option value="${v}" ${src.value === v ? "selected" : ""}>${v}</option>`).join("")}</select>`;
-      } else if (src.kind === "tag") {
-        valueField = `<input class="s-value input" type="text" list="hv-tags" value="${this._esc(src.value || "")}" placeholder="skriv eller vælg tag">`;
-      } else {
-        valueField = `<input class="s-value input" type="text" list="hv-entities" value="${this._esc(src.value || "")}" placeholder="søg på navn eller enheds-ID">`;
-      }
-      const modeSel = `<select class="s-mode input">
-        <option value="exceptions" ${src.mode !== "full" ? "selected" : ""}>Kun afvigelser</option>
-        <option value="full" ${src.mode === "full" ? "selected" : ""}>Alt</option></select>`;
-      return `<div class="source-row">${kindSel}${valueField}${modeSel}
-        <button type="button" class="btn-small" data-sremove="${i}" title="Fjern kilde">✕</button></div>`;
-    }).join("");
-    const usedAreas = new Set((d.sources || []).filter(src => src.kind === "area").map(src => src.value));
-    const suggestions = (this._srcSuggestions || []).filter(a => !usedAreas.has(a.area));
-    const suggestHTML = suggestions.length
-      ? `<div class="suggest-row"><span class="hint">Foreslåede områder:</span>${suggestions.map(a => `
-          <button type="button" class="chip sug" data-sugarea="${this._esc(a.area)}">
-            ＋ ${this._esc(this._areaName(a.area))}
-            <span class="hint-inline">${this._esc(this._countsText(a.counts))}${a.issues ? ` · ⚠ ${a.issues}` : ""}</span>
-          </button>`).join("")}</div>`
-      : "";
-    const previewBox = d.preview
-      ? `<div class="preview-box"><span class="hint">Sådan lyder den nu</span><p>${this._esc(d.preview)}</p></div>`
-      : "";
-    const slotOpts = [["morning", "🌅 Morgen"], ["midday", "☀️ Middag"], ["evening", "🌙 Aften"]]
-      .map(([v, l]) => `<option value="${v}" ${d.slot === v ? "selected" : ""}>${l}</option>`).join("");
-    const presenceOpts = [["always", "altid (på klokkeslættet)"], ["anyone_home", "når nogen er hjemme"], ["nobody_home", "når ingen er hjemme"]]
-      .map(([v, l]) => `<option value="${v}" ${d.presence === v ? "selected" : ""}>${l}</option>`).join("");
-    const dayChips = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"].map((n, i) =>
-      `<label class="chip"><input type="checkbox" class="b-wd" value="${i}" ${(d.weekdays || []).includes(i) ? "checked" : ""}> ${n}</label>`
-    ).join("");
-    return `
-      <div class="form-overlay">
-        <div class="form-card briefing-form">
-          <div class="form-header">
-            <span class="form-title">${d.isNew ? "Ny briefing" : `Rediger: ${this._esc(d.briefing_id)}`}</span>
-            <button class="close-btn" id="close-briefing">✕</button>
-          </div>
-          <div class="form-body">
-
-            <section class="bstep">
-              <h4 class="bstep-title"><span class="bstep-num">1</span> Hvornår</h4>
-              <div class="bgrid2">
-                <div class="field bfull">
-                  <label class="field-label">Navn <span class="req">*</span></label>
-                  <input class="b-name input" type="text" value="${this._esc(d.name)}" placeholder="f.eks. Morgenbriefing">
-                </div>
-                <div class="field">
-                  <label class="field-label">Tidspunkt</label>
-                  <div class="inline-pair">
-                    <select class="b-slot input">${slotOpts}</select>
-                    <input class="b-time input" type="time" value="${this._esc(d.time)}">
-                  </div>
-                </div>
-                <div class="field">
-                  <label class="field-label">Afspil når</label>
-                  <select class="b-presence input">${presenceOpts}</select>
-                </div>
-                <div class="field bfull">
-                  <label class="field-label">Dage <span class="hint-inline">(ingen valgt = alle dage)</span></label>
-                  <div class="chips">${dayChips}</div>
-                </div>
-              </div>
-            </section>
-
-            <section class="bstep">
-              <h4 class="bstep-title"><span class="bstep-num">2</span> Hvad</h4>
-              <div class="field">
-                <label class="field-label">Smarte kilder <span class="hint-inline">(læser enhedernes tilstand)</span></label>
-                <div class="source-list">${sourceRows || '<span class="hint">Ingen kilder endnu.</span>'}</div>
-                <div class="src-actions">
-                  <button type="button" class="btn-small" id="add-source">＋ Tilføj kilde</button>
-                  <button type="button" class="btn-small" data-preset="locks">⚡ Låse og døre</button>
-                </div>
-                ${suggestHTML}
-                <span class="hint">Kun afvigelser siges op, fx en ulåst dør. Ellers står der kun én kort sætning.</span>
-                ${previewBox}
-              </div>
-              <div class="field">
-                <label class="field-label">Hændelser i rækkefølge</label>
-                <div class="comp-list">${selectedRows || '<span class="hint">Ingen valgt endnu.</span>'}</div>
-                <div class="chips">${availableChips || '<span class="hint">Alle hændelser er valgt.</span>'}</div>
-                <span class="hint">Hver hændelses besked (eller en af dens varianter) indgår. Hændelser med ikke-opfyldte betingelser springes over.</span>
-              </div>
-            </section>
-
-            <section class="bstep">
-              <h4 class="bstep-title"><span class="bstep-num">3</span> Hvor</h4>
-              <div class="field">
-                <label class="field-label">Højttalere / Grupper <span class="req">*</span></label>
-                <div class="speakers-list">${this._speakerCheckboxesHTML(d.speakers || [])}</div>
-              </div>
-              <div class="bgrid2">
-                <div class="field">
-                  <label class="field-label">Volumen: <span>${Math.round((d.volume ?? 0.35) * 100)}%</span></label>
-                  <input class="b-volume" type="range" min="0.05" max="1" step="0.05" value="${d.volume ?? 0.35}">
-                </div>
-                <div class="field">
-                  <label><input class="b-enabled" type="checkbox" ${d.enabled ? "checked" : ""}> Aktiv (kører efter plan)</label>
-                  <label><input class="b-ai" type="checkbox" ${d.use_ai ? "checked" : ""}> 🤖 Omskriv med AI (valgfri)</label>
-                </div>
-              </div>
-            </section>
-
-            <datalist id="hv-entities">${this._entityOptionsHTML()}</datalist>
-            <datalist id="hv-tags">${this._tagOptionsHTML()}</datalist>
-          </div>
-          <div class="form-footer">
-            <button class="btn-secondary" id="preview-briefing">👁 Forhåndsvis</button>
-            <button class="btn-secondary" id="cancel-briefing">Annuller</button>
-            <button class="btn-primary" id="save-briefing">Gem briefing</button>
-          </div>
-        </div>
-      </div>`;
-  }
-
-  async _loadBriefings() {
+  async _loadPending() {
     try {
-      const res = await this._hass.callWS({ type: "house_voice/list_briefings" });
-      this._briefings = res.briefings || {};
-      const sug = await this._hass.callWS({ type: "house_voice/get_habit_suggestions" });
-      this._suggestions = sug.suggestions || [];
       const pend = await this._hass.callWS({ type: "house_voice/get_pending_acks" });
       this._pending = pend.pending || {};
     } catch (e) {
-      this._notify(`Fejl ved indlæsning af briefinger: ${e.message || e}`, "error");
-    }
-    try {
-      this._readers = await this._hass.callWS({ type: "house_voice/get_reader_settings" });
-    } catch (e) {
-      this._readers = null;  // the reader block is hidden, the rest still works
+      this._notify(`Fejl ved indlæsning af kvitteringer: ${e.message || e}`, "error");
     }
     this._render();
-  }
-
-  // Block on the Briefinger tab: which reader types House Voice uses.
-  _readersHTML() {
-    const r = this._readers;
-    if (!r?.settings) return "";
-    const rows = Object.entries(READER_LABEL).map(([key, label]) => `
-      <label class="reader-row"><input type="checkbox" data-rtype="${key}" ${r.settings.enabled[key] ? "checked" : ""}> ${label}</label>`).join("");
-    return `
-      <details class="readers" ${this._readersOpen ? "open" : ""}>
-        <summary>⚙ Læsere</summary>
-        <p class="hint">Hvad House Voice selv læser op fra Home Assistant. Slå en type fra for at tie den.</p>
-        <div class="reader-grid">${rows}</div>
-        <label class="reader-row reader-verdict"><input type="checkbox" id="r-verdict" ${r.settings.use_verdict ? "checked" : ""}> Brug integrationens vurdering (hv_status og hv_text) når den findes</label>
-      </details>`;
-  }
-
-  async _saveReaders() {
-    const enabled = {};
-    this.shadowRoot.querySelectorAll("[data-rtype]").forEach(el => { enabled[el.dataset.rtype] = el.checked; });
-    const use_verdict = this.shadowRoot.getElementById("r-verdict")?.checked ?? true;
-    try {
-      const res = await this._hass.callWS({ type: "house_voice/save_reader_settings", settings: { enabled, use_verdict } });
-      this._readers = { ...this._readers, settings: res.settings };
-      this._notify("Læsere gemt");
-    } catch (e) {
-      this._notify(`Kunne ikke gemme læsere: ${e.message || e}`, "error");
-    }
-  }
-
-  // Entities the user can pick from: friendly name in the list, entity_id as value.
-  _entityOptionsHTML() {
-    const domains = ["lock", "binary_sensor", "sensor"];
-    return Object.values(this._hass?.states || {})
-      .filter(st => domains.includes(st.entity_id.split(".", 1)[0]))
-      .map(st => ({ id: st.entity_id, name: st.attributes?.friendly_name || st.entity_id }))
-      .sort((a, b) => a.name.localeCompare(b.name, "da"))
-      .map(e => `<option value="${this._esc(e.id)}">${this._esc(e.name)}</option>`)
-      .join("");
-  }
-
-  _tagOptionsHTML() {
-    const tags = [...new Set(Object.values(this._events).flatMap(ev => ev.tags || []))].sort();
-    return tags.map(t => `<option value="${this._esc(t)}"></option>`).join("");
-  }
-
-  // Accept a friendly name as well as an entity_id. Unknown text is returned unchanged.
-  _resolveEntityValue(value) {
-    if (!value || value.includes(".")) return value;
-    const wanted = value.toLowerCase();
-    const match = Object.values(this._hass?.states || {}).find(st =>
-      (st.attributes?.friendly_name || "").toLowerCase() === wanted);
-    return match ? match.entity_id : value;
-  }
-
-  _countsText(counts) {
-    return Object.entries(counts)
-      .map(([group, n]) => `${n} ${SUGGEST_LABEL[group] || group}`)
-      .join(" · ");
-  }
-
-  async _loadSourceSuggestions() {
-    try {
-      const res = await this._hass.callWS({ type: "house_voice/suggest_sources" });
-      this._srcSuggestions = res.areas || [];
-    } catch (e) {
-      this._srcSuggestions = [];
-    }
-    if (this._bDraft) {
-      this._readBriefingDOM();
-      this._render();
-    }
-  }
-
-  _openBriefing(id) {
-    const b = id ? (this._briefings[id] || {}) : {};
-    this._bDraft = {
-      isNew:       !id,
-      briefing_id: id || "",
-      name:        b.name || "",
-      slot:        b.slot || "morning",
-      time:        b.time || "07:00",
-      presence:    b.presence || "always",
-      speakers:    [...(b.speakers || [])],
-      components:  [...(b.components || [])],
-      volume:      b.volume ?? 0.35,
-      enabled:     b.enabled !== false,
-      weekdays:    [...(b.weekdays || [])],
-      use_ai:      !!b.use_ai,
-      sources:     (b.sources || []).map(src => ({ ...src })),
-      preview:     "",
-    };
-    this._render();
-    this._loadSourceSuggestions();
-  }
-
-  _closeBriefing() {
-    this._bDraft = null;
-    this._render();
-  }
-
-  _readBriefingDOM() {
-    const root = this.shadowRoot;
-    const d = this._bDraft;
-    if (!d || !root.querySelector(".briefing-form")) return;
-    const q = sel => root.querySelector(`.briefing-form ${sel}`);
-    d.name     = q(".b-name")?.value ?? d.name;
-    d.slot     = q(".b-slot")?.value ?? d.slot;
-    d.time     = q(".b-time")?.value ?? d.time;
-    d.presence = q(".b-presence")?.value ?? d.presence;
-    d.volume   = parseFloat(q(".b-volume")?.value ?? d.volume);
-    d.enabled  = q(".b-enabled")?.checked ?? d.enabled;
-    d.speakers = [...root.querySelectorAll(".briefing-form .f-speaker:checked")].map(el => el.value);
-    d.weekdays = [...root.querySelectorAll(".briefing-form .b-wd:checked")].map(el => Number(el.value));
-    d.use_ai   = q(".b-ai")?.checked ?? d.use_ai;
-    d.sources  = [...root.querySelectorAll(".briefing-form .source-row")].map((row, i) => ({
-      kind:       row.querySelector(".s-kind")?.value ?? "area",
-      value:      this._resolveEntityValue((row.querySelector(".s-value")?.value ?? "").trim()),
-      mode:       row.querySelector(".s-mode")?.value ?? "exceptions",
-      thresholds: (d.sources?.[i]?.thresholds) || {},
-    }));
-  }
-
-  _bMove(i, dir) {
-    this._readBriefingDOM();
-    const c = this._bDraft.components;
-    const j = i + dir;
-    if (j < 0 || j >= c.length) return;
-    [c[i], c[j]] = [c[j], c[i]];
-    this._render();
-  }
-
-  async _saveBriefing() {
-    this._readBriefingDOM();
-    const d = this._bDraft;
-    if (!d.name.trim()) return this._notify("Navn mangler.", "error");
-    if (!d.speakers.length) return this._notify("Vælg mindst én højttaler eller gruppe.", "error");
-    if (!d.components.length && !d.sources.length) return this._notify("Vælg mindst én hændelse eller kilde.", "error");
-
-    let id = d.briefing_id;
-    if (d.isNew) {
-      id = d.name.trim().toLowerCase().replace(/[^a-z0-9æøå]+/g, "_").replace(/^_+|_+$/g, "") || "briefing";
-      if (this._briefings[id]) id = `${id}_${Date.now().toString(36)}`;
-    }
-    try {
-      await this._hass.callWS({
-        type: "house_voice/save_briefing",
-        briefing_id: id, name: d.name.trim(), slot: d.slot, time: d.time, presence: d.presence,
-        speakers: d.speakers, components: d.components, sources: d.sources, volume: d.volume, enabled: d.enabled, weekdays: d.weekdays, use_ai: d.use_ai,
-      });
-      this._bDraft = null;
-      await this._loadBriefings();
-      this._notify(`Briefing '${d.name.trim()}' gemt ✓`);
-    } catch (e) {
-      this._notify(`Fejl: ${e.message || e}`, "error");
-      this._render();
-    }
-  }
-
-  async _previewBriefing() {
-    this._readBriefingDOM();
-    const d = this._bDraft;
-    if (!d.components.length && !d.sources.length) {
-      return this._notify("Tilføj mindst en hændelse eller kilde først.", "error");
-    }
-    try {
-      const res = await this._hass.callWS({
-        type: "house_voice/preview_briefing",
-        name: d.name.trim() || "Forhåndsvisning", slot: d.slot, time: d.time, presence: d.presence,
-        components: d.components, sources: d.sources, weekdays: d.weekdays, volume: d.volume,
-      });
-      d.preview = res.text || "Ingen besked lige nu. Enten er alt i orden, eller betingelserne er ikke opfyldt.";
-    } catch (e) {
-      d.preview = "";
-      this._notify(`Forhåndsvisning fejlede: ${e.message || e}`, "error");
-    }
-    this._render();
-  }
-
-  async _runBriefing(id) {
-    try {
-      const res = await this._hass.callWS({ type: "house_voice/run_briefing", briefing_id: id });
-      this._notify(res.text ? "Briefing afspillet ✓" : "Briefingen blev sprunget over – ingen hændelser at sige.");
-    } catch (e) {
-      this._notify(`Fejl: ${e.message || e}`, "error");
-    }
-  }
-
-  async _deleteBriefing(id) {
-    if (!window.confirm(`Slet briefing '${id}'?`)) return;
-    try {
-      await this._hass.callWS({ type: "house_voice/delete_briefing", briefing_id: id });
-      await this._loadBriefings();
-      this._notify("Briefing slettet.");
-    } catch (e) {
-      this._notify(`Fejl: ${e.message || e}`, "error");
-    }
-  }
-
-  _weekdaysLabel(days) {
-    if (!days || !days.length) return "";
-    const names = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
-    return `<span class="badge badge-tag">${days.map(i => names[i]).join(" ")}</span>`;
-  }
-
-  _habitsHTML() {
-    if (!this._suggestions?.length) return "";
-    const names = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"];
-    const items = this._suggestions.map((s, i) => {
-      const st = this._hass?.states?.[s.person];
-      const who = this._esc(st?.attributes?.friendly_name || s.person.replace(/^person\./, ""));
-      const action = s.kind === "arrive" ? "kommer typisk hjem" : "forlader typisk huset";
-      return `
-        <div class="briefing-card">
-          <div>${who} ${action} ${names[s.weekday]} ca. kl. ${String(s.hour).padStart(2, "0")}:00</div>
-          <div class="hint">Observeret ${s.hits} af ${s.eligible} ${names[s.weekday]} (${Math.round(s.ratio * 100)}%)</div>
-          <div class="card-actions">
-            <button class="btn-small" data-hcreate="${i}">＋ Opret briefing</button>
-            <button class="btn-small" data-hdismiss="${this._esc(s.key)}">Ignorer</button>
-          </div>
-        </div>`;
-    }).join("");
-    return `
-      <div class="habits">
-        ${items ? `<div class="hint"><strong>Forslag fra vaner</strong> – godkend for at oprette en briefing</div>${items}` : ""}
-      </div>`;
-  }
-
-  _createFromSuggestion(i) {
-    const s = this._suggestions[i];
-    if (!s) return;
-    const st = this._hass?.states?.[s.person];
-    const who = st?.attributes?.friendly_name || s.person.replace(/^person\./, "");
-    this._tab = "briefings";
-    this._bDraft = {
-      isNew:       true,
-      briefing_id: "",
-      name:        `${s.kind === "arrive" ? "Hjemkomst" : "Afgang"} ${who}`,
-      slot:        s.hour < 12 ? "morning" : s.hour < 17 ? "midday" : "evening",
-      time:        `${String(s.hour).padStart(2, "0")}:00`,
-      presence:    "always",
-      speakers:    [],
-      components:  [],
-      weekdays:    [s.weekday],
-      volume:      0.35,
-      enabled:     true,
-    };
-    this._render();
-  }
-
-  async _dismissHabit(key) {
-    try {
-      await this._hass.callWS({ type: "house_voice/dismiss_habit", key });
-      await this._loadBriefings();
-    } catch (e) {
-      this._notify(`Fejl: ${e.message || e}`, "error");
-    }
   }
 
   _pendingHTML() {
     const entries = Object.entries(this._pending);
     if (!entries.length) return "";
     const rows = entries.map(([id, p]) => `
-      <div class="briefing-card">
+      <div class="pending-card">
         <div><strong>${this._esc(id)}</strong> gentages hver ${p.interval} sek. (${p.count}/${p.max})</div>
         <div class="card-actions"><button class="btn-small" data-ack="${this._esc(id)}">✔ Kvittér</button></div>
       </div>`).join("");
-    return `<div class="habits"><div class="hint"><strong>⏳ Venter på kvittering</strong></div>${rows}</div>`;
+    return `<div class="pending-block"><div class="hint"><strong>⏳ Venter på kvittering</strong></div>${rows}</div>`;
   }
 
   async _acknowledge(eventId) {
     try {
       await this._hass.callWS({ type: "house_voice/acknowledge", event_id: eventId });
-      await this._loadBriefings();
+      await this._loadPending();
       this._notify(`'${eventId}' kvitteret ✓`);
     } catch (e) {
       this._notify(`Fejl: ${e.message || e}`, "error");
@@ -1621,7 +1136,6 @@ class HouseVoicePanel extends HTMLElement {
 
   _render() {
     const isEvents   = this._tab === "events";
-    const isBriefings = this._tab === "briefings";
     const isGroups   = this._tab === "groups";    const isHistory  = this._tab === "history";
 
     this.shadowRoot.innerHTML = `
@@ -1658,7 +1172,6 @@ class HouseVoicePanel extends HTMLElement {
           </div>
           <div class="tab-bar">
             <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">📋 Events</button>
-            <button class="tab ${isBriefings ? 'active' : ''}" data-tab="briefings">🌅 Briefinger</button>
             <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">👥 Grupper</button>
             <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">🕐 Historik</button>
           </div>
@@ -1674,13 +1187,11 @@ class HouseVoicePanel extends HTMLElement {
             </div>
           ` : ""}
 
-          ${this._bDraft ? this._briefingFormHTML() : ""}
           ${this._statsBarHTML()}
           ${this._notifHTML()}
 
           <div class="content-area">
             ${isEvents   ? this._pendingHTML() + this._eventListHTML() + this._condLibHTML() : ""}
-            ${isBriefings ? this._briefingsHTML() : ""}
             ${isGroups   ? this._groupListHTML() : ""}            ${isHistory  ? this._historyHTML()   : ""}
           </div>
         </div>
@@ -1705,69 +1216,12 @@ class HouseVoicePanel extends HTMLElement {
     root.querySelectorAll(".tab").forEach(el =>
       el.addEventListener("click", () => { 
         this._tab = el.dataset.tab;
-        if (this._tab === "briefings") this._loadBriefings();
         this._searchQuery = "";  // Clear search when switching tabs
         this._render(); 
       })
     );
 
-    root.querySelectorAll("[data-rtype], #r-verdict").forEach(el =>
-      el.addEventListener("change", () => this._saveReaders())
-    );
-    root.querySelector(".readers")?.addEventListener("toggle", e => { this._readersOpen = e.target.open; });
-
     root.getElementById("btn-add")?.addEventListener("click",       () => this._openAdd());
-    root.getElementById("btn-new-briefing")?.addEventListener("click", () => this._openBriefing(null));
-    root.querySelectorAll("[data-bedit]").forEach(el => el.addEventListener("click", () => this._openBriefing(el.dataset.bedit)));
-    root.querySelectorAll("[data-brun]").forEach(el => el.addEventListener("click", () => this._runBriefing(el.dataset.brun)));
-    root.querySelectorAll("[data-bdel]").forEach(el => el.addEventListener("click", () => this._deleteBriefing(el.dataset.bdel)));
-    root.getElementById("close-briefing")?.addEventListener("click", () => this._closeBriefing());
-    root.getElementById("cancel-briefing")?.addEventListener("click", () => this._closeBriefing());
-    root.getElementById("save-briefing")?.addEventListener("click", () => this._saveBriefing());
-    root.getElementById("preview-briefing")?.addEventListener("click", () => this._previewBriefing());
-    root.querySelectorAll("[data-sugarea]").forEach(el => el.addEventListener("click", () => {
-      this._readBriefingDOM();
-      this._bDraft.sources.push({ kind: "area", value: el.dataset.sugarea, mode: "exceptions", thresholds: {} });
-      this._render();
-    }));
-    root.querySelectorAll("[data-preset]").forEach(el => el.addEventListener("click", () => {
-      this._readBriefingDOM();
-      const presets = {
-        locks: [{ kind: "domain", value: "lock" }, { kind: "domain", value: "binary_sensor" }],
-      };
-      for (const src of presets[el.dataset.preset] || []) {
-        if (!this._bDraft.sources.some(x => x.kind === src.kind && x.value === src.value)) {
-          this._bDraft.sources.push({ ...src, mode: "exceptions", thresholds: {} });
-        }
-      }
-      this._render();
-    }));
-    root.getElementById("add-source")?.addEventListener("click", () => {
-      this._readBriefingDOM();
-      this._bDraft.sources.push({ kind: "area", value: this._firstAreaId(), mode: "exceptions", thresholds: {} });
-      this._render();
-    });
-    root.querySelectorAll("[data-sremove]").forEach(el => el.addEventListener("click", () => {
-      this._readBriefingDOM(); this._bDraft.sources.splice(Number(el.dataset.sremove), 1); this._render();
-    }));
-    root.querySelectorAll(".briefing-form .s-kind").forEach(el => el.addEventListener("change", () => {
-      this._readBriefingDOM();
-      const src = this._bDraft.sources[Number(el.dataset.sidx)];
-      if (src) {
-        src.value = src.kind === "area" ? this._firstAreaId() : (src.kind === "domain" ? "lock" : "");
-      }
-      this._render();
-    }));
-    root.querySelectorAll("[data-badd]").forEach(el => el.addEventListener("click", () => {
-      this._readBriefingDOM(); this._bDraft.components.push(el.dataset.badd); this._render();
-    }));
-    root.querySelectorAll("[data-bremove]").forEach(el => el.addEventListener("click", () => {
-      this._readBriefingDOM(); this._bDraft.components.splice(Number(el.dataset.bremove), 1); this._render();
-    }));
-    root.querySelectorAll("[data-bup]").forEach(el => el.addEventListener("click", () => this._bMove(Number(el.dataset.bup), -1)));
-    root.querySelectorAll("[data-bdown]").forEach(el => el.addEventListener("click", () => this._bMove(Number(el.dataset.bdown), 1)));
-    root.querySelectorAll("[data-hcreate]").forEach(el => el.addEventListener("click", () => this._createFromSuggestion(Number(el.dataset.hcreate))));
-    root.querySelectorAll("[data-hdismiss]").forEach(el => el.addEventListener("click", () => this._dismissHabit(el.dataset.hdismiss)));
     root.querySelectorAll("[data-ack]").forEach(el => el.addEventListener("click", () => this._acknowledge(el.dataset.ack)));
 
     root.getElementById("filter-area")?.addEventListener("change", (e) => { this._filterArea = e.target.value; this._render(); });
@@ -1911,84 +1365,26 @@ class HouseVoicePanel extends HTMLElement {
                    color: var(--text); border: 1px solid var(--div); }
       .btn-small:hover { border-color: var(--accent); color: var(--accent); }
 
-      /* ── Briefing header, cards and habit suggestions ── */
-      .briefing-header { margin: 0 0 4px; }
-      .briefing-card { margin: 0; padding: 16px 18px; background: var(--bg2); border: 1px solid var(--div);
+      /* ── Cards (pending acknowledgements) ── */
+      .pending-card { margin: 0; padding: 16px 18px; background: var(--bg2); border: 1px solid var(--div);
                        border-radius: 14px; transition: border-color .2s ease, transform .2s ease; }
-      .briefing-card:hover { border-color: rgba(20,184,166,0.35); transform: translateY(-1px); }
-      .briefing-card.disabled { opacity: .5; }
-      .briefing-card strong { font-size: 15px; color: var(--text); margin-right: 6px; }
-      .briefing-card .hint { margin-top: 8px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
+      .pending-card:hover { border-color: rgba(20,184,166,0.35); transform: translateY(-1px); }
+      .pending-card strong { font-size: 15px; color: var(--text); margin-right: 6px; }
+      .pending-card .hint { margin-top: 8px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
       .card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-      .habits { margin: 0; padding: 14px 16px; border-radius: 14px;
+      .pending-block { margin: 0; padding: 14px 16px; border-radius: 14px;
                 background: rgba(20,184,166,0.05); border: 1px dashed rgba(20,184,166,0.3); }
-      .habits .briefing-card { margin: 10px 0 0; }
-      .habits .hint { font-size: 13px; color: var(--sub); }
-      .habits .hint strong { color: var(--accent); }
+      .pending-block .pending-card { margin: 10px 0 0; }
+      .pending-block .hint { font-size: 13px; color: var(--sub); }
+      .pending-block .hint strong { color: var(--accent); }
 
       /* ── Hint text ── */
       .hint { font-size: 12px; color: var(--sub); margin: 4px 0; line-height: 1.5; }
       .hint-inline { font-size: 12px; color: var(--sub); }
 
-      /* ── Briefing form: chips, day picker and ordered event list ── */
-      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-      .chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 20px;
-              background: var(--bg2); border: 1px solid var(--div); color: var(--text); font-size: 12px;
-              cursor: pointer; transition: all .15s ease; }
-      .chip:hover { border-color: var(--accent); color: var(--accent); }
-      .chip input { accent-color: var(--accent); margin: 0; }
-      .comp-list { display: flex; flex-direction: column; gap: 6px; }
-      .comp-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px;
-                  border-radius: 10px; background: var(--bg2); border: 1px solid var(--div); font-size: 13px; color: var(--text); }
-      .comp-btns { display: flex; gap: 4px; }
-      .comp-btns button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--div);
-                          background: transparent; color: var(--sub); cursor: pointer; font-size: 13px; }
-      .comp-btns button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-      .comp-btns button:disabled { opacity: .3; cursor: default; }
       .form-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px;
                      border-top: 1px solid var(--div); }
 
-      /* ── Smart sources and preview ── */
-      .source-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-      .source-row { display: grid; grid-template-columns: 140px 1fr 150px 34px; gap: 6px; align-items: center; }
-      .source-row select, .source-row input { min-width: 0; }
-      .source-row .btn-small { padding: 6px 0; }
-      .preview-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px;
-                     background: rgba(20,184,166,0.06); border: 1px dashed rgba(20,184,166,0.35); }
-      .preview-box p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
-      @media (max-width: 600px) { .source-row { grid-template-columns: 1fr 1fr; } }
-
-      /* ── Briefing tab: cards and form steps ── */
-      .briefing-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; }
-      .bh-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--text); }
-      .briefing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-      .briefing-grid .briefing-card { margin: 0; display: flex; flex-direction: column; gap: 10px; }
-      .bc-head { display: flex; align-items: center; gap: 12px; }
-      .bc-time { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 600; color: var(--accent); min-width: 72px; }
-      .bc-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .bc-title strong { font-size: 15px; color: var(--text); }
-      .bc-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      .empty-state { text-align: center; padding: 48px 24px; color: var(--sub); }
-      .es-icon { font-size: 40px; margin-bottom: 8px; }
-      .empty-state p { margin: 4px 0 12px; }
-      .bstep { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--div); }
-      .bstep:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-      .bstep-title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--text); }
-      .bstep-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f1923;
-                   display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
-      .readers { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #e5e7eb); }
-      .readers summary { cursor: pointer; font-weight: 600; }
-      .reader-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 10px 0; }
-      .reader-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-      .reader-verdict { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--divider-color, #e5e7eb); }
-      .bgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-      .src-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-      .bgrid2 .bfull { grid-column: 1 / -1; }
-      .inline-pair { display: flex; gap: 8px; }
-      @media (max-width: 600px) {
-        .bgrid2 { grid-template-columns: 1fr; }
-        .briefing-grid { grid-template-columns: 1fr; }
-      }
     `;
   }
 

@@ -1,4 +1,4 @@
-# VERSION = "3.21.1"
+# VERSION = "4.0.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -12,7 +12,6 @@ import asyncio
 import logging
 import time
 from collections import deque
-from datetime import datetime
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -33,12 +32,11 @@ except ImportError:
             self.translation_domain = translation_domain
             self._extra_kwargs = kwargs
 from homeassistant.helpers.template import Template, TemplateError
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_PRESENCE_PERSONS,
     CONF_QUIET_END,
     CONF_QUIET_START,
     CONF_TTS_ENTITY,
@@ -52,9 +50,18 @@ from .const import (
     SPAM_CLEANUP_AGE,
     HISTORY_MAX_ENTRIES,
 )
-from .briefing_meta import build_ai_prompt, join_parts, presence_allows
-from .briefing_sources import SNAPSHOT_ATTRIBUTES, build_facts, compose, read_reader_settings
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
+from .push import (
+    RESULT_DROPPED_AWAY,
+    RESULT_DROPPED_QUIET,
+    RESULT_REJECTED,
+    RESULT_SPOKEN,
+    STATE_AWAY,
+    STATE_QUIET,
+    house_state,
+    packet_text,
+    validate_packet,
+)
 from .ultra_tts import UltraTTS
 from .speaker_control.volume_controller import VolumeControllerV2
 
@@ -94,12 +101,9 @@ class VoiceEngine:
         storage: Any,
         groups: Any,
         entry: ConfigEntry,
-        briefings: Any = None,
         habits: Any = None,
     ) -> None:
         self.hass    = hass
-        self.briefings = briefings
-        self._unsub_briefings: Any = None
         self.habits = habits
         self._unsub_presence: Any = None
         self.storage = storage
@@ -121,18 +125,13 @@ class VoiceEngine:
     # ── Sprint 2: Event Chain Setup ────────────────────────────────────────────
 
     def start(self) -> None:
-        """Start the background queue worker and the briefing scheduler."""
+        """Start the background queue worker and the presence listener."""
         self._queue_task = self.hass.loop.create_task(self._queue_worker())
-        if self.briefings is not None:
-            self._unsub_briefings = async_track_time_change(self.hass, self._briefing_tick, second=0)
         if self.habits is not None:
             self._unsub_presence = self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_state_changed)
 
     async def stop(self) -> None:
         """Stop the background queue worker gracefully."""
-        if self._unsub_briefings is not None:
-            self._unsub_briefings()
-            self._unsub_briefings = None
         if self._unsub_presence is not None:
             self._unsub_presence()
             self._unsub_presence = None
@@ -348,6 +347,65 @@ class VoiceEngine:
         self._log_history("say_text", message, "spoken")
         self._increment_sensor()
 
+    async def push_briefing(self, packet: Any, speakers: list[str]) -> dict[str, Any]:
+        """Speak a push packet from an integration, if the house allows it.
+
+        The integration decides what to say. House Voice only checks quiet hours and
+        presence. The packet's items are spoken as one text, alarm first, and the text
+        is never translated or rewritten. Returns exactly one result.
+        """
+        try:
+            clean = validate_packet(packet)
+        except ValueError as err:
+            _LOGGER.warning("House Voice: push packet rejected: %s", err)
+            return {"result": RESULT_REJECTED, "error": str(err)}
+
+        source = clean["source"]
+        history_id = f"push:{source}"
+        state = self._house_state()
+        if state == STATE_QUIET:
+            _LOGGER.info("House Voice: push from '%s' dropped, quiet hours", source)
+            self._log_history(history_id, "", "blocked_quiet_hours")
+            return {"result": RESULT_DROPPED_QUIET, "source": source}
+        if state == STATE_AWAY:
+            _LOGGER.info("House Voice: push from '%s' dropped, nobody home", source)
+            self._log_history(history_id, "", "blocked_nobody_home")
+            return {"result": RESULT_DROPPED_AWAY, "source": source}
+
+        resolved_speakers = self.groups.resolve_speakers(speakers)
+        if not resolved_speakers:
+            return {"result": RESULT_REJECTED, "error": "no speakers resolved from 'speakers'"}
+
+        message = packet_text(clean)
+        _LOGGER.info(
+            "House Voice: push from '%s' (lang %s), %d item(s)",
+            source, clean.get("lang") or "-", len(clean["items"]),
+        )
+        await self._enqueue(
+            event_id=history_id,
+            message=message,
+            speaker_str=self._build_speaker_str(resolved_speakers),
+            volume=DEFAULT_VOLUME,
+            priority=DEFAULT_PRIORITY,
+        )
+        self._log_history(history_id, message, "spoken")
+        self._increment_sensor()
+        return {"result": RESULT_SPOKEN, "source": source}
+
+    def house_state(self) -> str:
+        """Current state for the state entity and push gate: ready, quiet_hours or away."""
+        return self._house_state()
+
+    def _house_state(self) -> str:
+        """Quiet hours and presence, read now. Persons that have no state count as present."""
+        quiet_start, quiet_end = self._get_quiet_hours()
+        options = self.entry.options if self.entry else {}
+        person_states: list[str] = []
+        for person in options.get(CONF_PRESENCE_PERSONS, []) or []:
+            person_state = self.hass.states.get(person)
+            person_states.append(person_state.state if person_state else "unknown")
+        return house_state(dt_util.now().hour, quiet_start, quiet_end, person_states)
+
     def get_history(self) -> list[dict]:
         """Return event history log, newest first."""
         return list(reversed(self._history))
@@ -440,125 +498,6 @@ class VoiceEngine:
                 return False  # AND logic: one failed condition blocks the event
 
         return True
-
-    # ── Briefings ─────────────────────────────────────────
-
-    async def _briefing_tick(self, now: datetime) -> None:
-        """Run each enabled briefing whose time matches this minute, at most once per day."""
-        if self.briefings is None:
-            return
-        local_now = dt_util.as_local(now)
-        hhmm = local_now.strftime("%H:%M")
-        today = local_now.date().isoformat()
-        for briefing_id, briefing in list(self.briefings.data.items()):
-            if not briefing.get("enabled", True) or briefing.get("time") != hhmm:
-                continue
-            if briefing.get("weekdays") and local_now.weekday() not in briefing["weekdays"]:
-                continue
-            if briefing.get("last_run") == today:
-                continue
-            try:
-                await self.run_briefing(briefing_id, scheduled=True)
-            except Exception as err:  # one failing briefing must not stop the others
-                _LOGGER.error("House Voice: briefing '%s' failed: %s", briefing_id, err)
-
-    async def run_briefing(self, briefing_id: str, scheduled: bool = False) -> str | None:
-        """Compose and speak a briefing.
-
-        Scheduled runs check the presence rule and run at most once per day.
-        Manual runs (service or panel) ignore both.
-
-        Returns the spoken text, or None when the briefing was skipped.
-        """
-        briefing = self.briefings.get_briefing(briefing_id) if self.briefings else None
-        if not briefing:
-            raise HomeAssistantError(f"Briefing '{briefing_id}' not found")
-
-        if scheduled:
-            anyone_home = any(state.state == "home" for state in self.hass.states.async_all("person"))
-            if not presence_allows(briefing.get("presence", "always"), anyone_home):
-                _LOGGER.info("House Voice: briefing '%s' skipped, presence rule not met", briefing_id)
-                return None
-            await self.briefings.mark_run(briefing_id, dt_util.now().date().isoformat())
-
-        text = self.compose_briefing(briefing)
-        if text and briefing.get("use_ai"):
-            text = await self._ai_rewrite(text)
-        if not text:
-            self._log_history(briefing_id, "", "briefing_empty")
-            return None
-
-        await self.say_text(
-            text,
-            briefing["speakers"],
-            priority=DEFAULT_PRIORITY,
-            volume=briefing.get("volume", DEFAULT_VOLUME),
-        )
-        return text
-
-    def entity_snapshots(self) -> list[dict[str, Any]]:
-        """Snapshot every HA state with its area and labels, for briefing sources."""
-        ent_reg = er.async_get(self.hass)
-        dev_reg = dr.async_get(self.hass)
-        area_reg = ar.async_get(self.hass)
-        snapshots: list[dict[str, Any]] = []
-        for state in self.hass.states.async_all():
-            entry = ent_reg.async_get(state.entity_id)
-            area_id = entry.area_id if entry else None
-            if not area_id and entry and entry.device_id:
-                device = dev_reg.async_get(entry.device_id)
-                area_id = device.area_id if device else None
-            area = area_reg.async_get_area(area_id) if area_id else None
-            snapshots.append({
-                "entity_id": state.entity_id,
-                "name": state.attributes.get("friendly_name") or state.entity_id,
-                "state": state.state,
-                "unit": state.attributes.get("unit_of_measurement"),
-                "device_class": state.attributes.get("device_class"),
-                "area": area_id,
-                "area_name": area.name if area else None,
-                "tags": list(entry.labels) if entry else [],
-                "attrs": {k: state.attributes[k] for k in SNAPSHOT_ATTRIBUTES if k in state.attributes},
-            })
-        return snapshots
-
-    def compose_briefing(self, briefing: dict, preview: bool = False) -> str:
-        """Build the briefing text: component events in order, then sources.
-
-        Events whose conditions are not met are left out. Each event's message
-        is picked from its variants and rendered as a template. Each source is
-        read from the current entity states. A preview does not change the
-        variant rotation.
-        """
-        parts: list[str] = []
-        for event_id in briefing.get("components", []):
-            event = self.storage.get_event(event_id)
-            if not event:
-                continue
-            conditions = event.get("conditions", [])
-            if conditions and not self._eval_conditions(conditions, event_id):
-                continue
-            message = event.get("message", "")
-            variants = [v for v in event.get("variants", []) if isinstance(v, str) and v.strip()]
-            if variants:
-                message = pick_variant([message, *variants], self._last_variant.get(event_id))
-                if not preview:
-                    self._last_variant[event_id] = message
-            parts.append(self._render_template(message, event_id))
-
-        sources = briefing.get("sources") or []
-        if sources:
-            entities = self.entity_snapshots()
-            settings = read_reader_settings(self.entry.options.get("readers") if self.entry else None)
-            now = dt_util.now().replace(tzinfo=None)  # local time, matches calendar attributes
-            for source in sources:
-                facts = build_facts(
-                    [source], entities,
-                    readers=settings["enabled"], use_verdict=settings["use_verdict"], now=now,
-                )
-                if facts:  # a source that matches nothing says nothing
-                    parts.append(compose(facts, source.get("mode", "exceptions")))
-        return join_parts(parts)
 
     async def _on_state_changed(self, event: Any) -> None:
         """Record arrivals and departures of person entities for the habit model."""
@@ -764,21 +703,6 @@ class VoiceEngine:
             event_id: {"count": p["count"], "max": p["max"], "interval": p["interval"]}
             for event_id, p in self._pending_acks.items()
         }
-
-    async def _ai_rewrite(self, text: str) -> str:
-        """Let the default HA conversation agent phrase a briefing. Falls back to the plain text."""
-        try:
-            from homeassistant.components import conversation
-            from homeassistant.core import Context
-
-            result = await conversation.async_converse(
-                self.hass, build_ai_prompt(text), None, Context(), agent_id=None
-            )
-            speech = result.response.speech.get("plain", {}).get("speech", "").strip()
-            return speech or text
-        except Exception as err:
-            _LOGGER.warning("House Voice: AI rewrite failed, using the plain briefing text: %s", err)
-            return text
 
     def _fire(self, event_type: str, **data: Any) -> None:
         """Fire a House Voice bus event. Never lets a listener error reach the TTS flow."""
