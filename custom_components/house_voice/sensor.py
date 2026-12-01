@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.1.0"
 # File: sensor.py
 # Description: Statistics sensor for House Voice Manager – counts TTS messages today
 #              v3.3.1: registers itself on entry.runtime_data instead of hass.data[DOMAIN].
@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 
 from .const import CONF_PRESENCE_PERSONS
+from .registry import REGISTRY_CONTRACT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,9 +27,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up House Voice sensor from config entry."""
     sensor = HouseVoiceTodaySensor()
+    state_sensor = HouseVoiceStateSensor(hass, entry)
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
-    async_add_entities([sensor, HouseVoiceStateSensor(hass, entry)])
+        entry.runtime_data.state_sensor = state_sensor
+    async_add_entities([sensor, state_sensor])
 
 
 class HouseVoiceTodaySensor(SensorEntity):
@@ -71,6 +74,8 @@ class HouseVoiceStateSensor(SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["ready", "quiet_hours", "away"]
     _attr_should_poll = False
+    # last_heartbeat changes every interval; keep it out of the recorder.
+    _unrecorded_attributes = frozenset({"last_heartbeat"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
@@ -83,6 +88,24 @@ class HouseVoiceStateSensor(SensorEntity):
         if runtime_data is None or runtime_data.engine is None:
             return None
         return runtime_data.engine.house_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Heartbeat and handshake data for integrations (contract v2, section 10)."""
+        runtime_data = getattr(self._entry, "runtime_data", None)
+        if runtime_data is None:
+            return {}
+        heartbeat_at = runtime_data.heartbeat_at
+        return {
+            "last_heartbeat": heartbeat_at.isoformat() if heartbeat_at else None,
+            "api_version": REGISTRY_CONTRACT,
+            "integrations_count": len(runtime_data.integrations),
+        }
+
+    @callback
+    def refresh_heartbeat(self) -> None:
+        """Write a new heartbeat time (called by the heartbeat timer in __init__.py)."""
+        self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         """Refresh every minute, and when a selected person changes state."""

@@ -1,3 +1,47 @@
+register_integration:
+  name: Register integration
+  description: Register an integration with House Voice, or send its heartbeat. Returns whether the contract is accepted and the heartbeat interval.
+  fields:
+    domain:
+      name: Domain
+      description: The integration's domain, for example indeklima.
+      required: true
+      example: indeklima
+      selector:
+        text:
+    version:
+      name: Version
+      description: The integration's own version string.
+      required: true
+      example: "1.2.0"
+      selector:
+        text:
+    name:
+      name: Name
+      description: Display name shown in the House Voice panel. Defaults to the domain.
+      selector:
+        text:
+    contract:
+      name: Contract
+      description: Packet contract version the integration uses. House Voice accepts 1.
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 1
+          mode: box
+unregister_integration:
+  name: Unregister integration
+  description: Remove an integration from the House Voice registry when it is uninstalled.
+  fields:
+    domain:
+      name: Domain
+      description: The integration's domain.
+      required: true
+      example: indeklima
+      selector:
+        text:
 say:
   name: Say voice event
   description: Speak a stored voice event by ID.

@@ -19,7 +19,8 @@
           "quiet_hours_start": "Stille timer starter (time, 0–23)",
           "quiet_hours_end": "Stille timer slutter (time, 0–23)",
           "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)",
-          "presence_persons": "Personer der tæller som hjemme (person-entiteter). Push droppes, når alle er væk. Lad stå tomt for aldrig at droppe pga. fravær."
+          "presence_persons": "Personer der tæller som hjemme (person-entiteter). Push droppes, når alle er væk. Lad stå tomt for aldrig at droppe pga. fravær.",
+          "heartbeat_seconds": "Heartbeat-interval i sekunder (30–600). En integration der ikke har registreret sig inden for tre intervaller, markeres som mangler."
         }
       }
     }
@@ -28,6 +29,10 @@
     "ultra_tts_missing": {
       "title": "script.ultra_tts er ikke tilgængelig",
       "description": "House Voice Manager kunne ikke kalde `script.ultra_tts`. Sørg for at scriptet findes og er korrekt konfigureret i Home Assistant. Voice events kan ikke afspilles, før dette er løst."
+    },
+    "integration_missing": {
+      "title": "Integrationen {name} svarer ikke",
+      "description": "{name} er registreret i House Voice, men har ikke sendt sit heartbeat i flere intervaller. Tjek at integrationen kører, og at den kalder `house_voice.register_integration`."
     },
     "event_failing": {
       "title": "Event fejler gentagne gange",
@@ -46,6 +51,38 @@
     }
   },
   "services": {
+    "register_integration": {
+      "name": "Registrer integration",
+      "description": "Registrer en integration i House Voice, eller send dens heartbeat. Returnerer om kontrakten accepteres og heartbeat-intervallet.",
+      "fields": {
+        "domain": {
+          "name": "Domæne",
+          "description": "Integrationens domæne, fx indeklima."
+        },
+        "version": {
+          "name": "Version",
+          "description": "Integrationens egen versionsstreng."
+        },
+        "name": {
+          "name": "Navn",
+          "description": "Visningsnavn i House Voice-panelet. Standard er domænet."
+        },
+        "contract": {
+          "name": "Kontrakt",
+          "description": "Pakkekontraktens version som integrationen bruger. House Voice accepterer 1."
+        }
+      }
+    },
+    "unregister_integration": {
+      "name": "Afregistrer integration",
+      "description": "Fjern en integration fra House Voice-registret, når den afinstalleres.",
+      "fields": {
+        "domain": {
+          "name": "Domæne",
+          "description": "Integrationens domæne."
+        }
+      }
+    },
     "push_briefing": {
       "name": "Push briefing",
       "description": "Afspil en pakke sendt af en integration. Droppes i stille timer eller når ingen er hjemme. Returnerer ét resultat.",

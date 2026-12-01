@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.1.0"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
@@ -8,8 +8,35 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, STORAGE_CONDITIONS_KEY, STORAGE_KEY, STORAGE_VERSION
+from .const import DOMAIN, STORAGE_CONDITIONS_KEY, STORAGE_INTEGRATIONS_KEY, STORAGE_KEY, STORAGE_VERSION
 import time
+from typing import Any
+
+
+class HouseVoiceIntegrations:
+    """Storage wrapper for the integration registry (house_voice_integrations).
+
+    Maps an integration domain to its registration data. Logic lives in registry.py.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.store: Store = Store(hass, STORAGE_VERSION, STORAGE_INTEGRATIONS_KEY)
+        self.data: dict[str, dict[str, Any]] = {}
+
+    async def async_load(self) -> dict[str, dict[str, Any]]:
+        """Load the registry from disk. Starts empty when nothing is stored."""
+        raw = await self.store.async_load()
+        self.data = raw if isinstance(raw, dict) else {}
+        return self.data
+
+    async def async_save(self) -> None:
+        """Persist the registry to disk."""
+        await self.store.async_save(self.data)
+
+    def save_later(self) -> None:
+        """Batch a save for heartbeat updates, so every call does not write to disk."""
+        self.store.async_delay_save(lambda: self.data, 10)
 
 
 class HouseVoiceStorage:

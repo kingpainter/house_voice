@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.1.0"
 # File: diagnostics.py
 # Description: Diagnostics support for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].
@@ -12,12 +12,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_HEARTBEAT_SECONDS,
     CONF_QUIET_END,
     CONF_QUIET_START,
     DEFAULT_QUIET_END,
     DEFAULT_QUIET_START,
     VERSION,
 )
+from .registry import DEFAULT_HEARTBEAT_SECONDS, clamp_heartbeat, list_rows
 from .voice_engine import _is_quiet_hours
 
 
@@ -42,6 +44,13 @@ async def async_get_config_entry_diagnostics(
     quiet_end   = int(entry.options.get(CONF_QUIET_END,   DEFAULT_QUIET_END))
     quiet_hours_active = _is_quiet_hours(quiet_start, quiet_end)
 
+    heartbeat_seconds = clamp_heartbeat(entry.options.get(CONF_HEARTBEAT_SECONDS, DEFAULT_HEARTBEAT_SECONDS))
+    integrations = list_rows(
+        getattr(runtime, "integrations", {}) or {},
+        dt_util.utcnow(),
+        heartbeat_seconds,
+    )
+
     return {
         "version":            VERSION,
         "events_count":       len(event_ids),
@@ -53,4 +62,6 @@ async def async_get_config_entry_diagnostics(
         "quiet_hours_start":  quiet_start,
         "quiet_hours_end":    quiet_end,
         "quiet_hours_active": quiet_hours_active,
+        "heartbeat_seconds":  heartbeat_seconds,
+        "integrations":       integrations,
     }

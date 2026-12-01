@@ -3,7 +3,7 @@
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -11,6 +11,7 @@ STORAGE_VERSION         = 1
 STORAGE_GROUPS_KEY      = "house_voice_groups"
 STORAGE_CONDITIONS_KEY  = "house_voice_conditions"
 STORAGE_HABITS_KEY      = "house_voice_habits"
+STORAGE_INTEGRATIONS_KEY = "house_voice_integrations"
 
 # Services
 SERVICE_SAY       = "say"
@@ -21,6 +22,11 @@ SERVICE_ACKNOWLEDGE = "acknowledge"
 SERVICE_TEST      = "test_event"
 SERVICE_TEST_SENSOR = "test_sensor"
 SERVICE_PUSH_BRIEFING = "push_briefing"
+SERVICE_REGISTER_INTEGRATION = "register_integration"
+SERVICE_UNREGISTER_INTEGRATION = "unregister_integration"
+
+# Repair issues
+ISSUE_INTEGRATION_MISSING_PREFIX = "integration_missing_"
 
 # Panel
 PANEL_TITLE    = "House Voice"
@@ -40,6 +46,7 @@ CONF_QUIET_START   = "quiet_hours_start"
 CONF_QUIET_END     = "quiet_hours_end"
 CONF_TTS_ENTITY    = "tts_entity"
 CONF_PRESENCE_PERSONS = "presence_persons"
+CONF_HEARTBEAT_SECONDS = "heartbeat_seconds"
 
 # Defaults
 DEFAULT_QUIET_START = 22

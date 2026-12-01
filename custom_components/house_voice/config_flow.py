@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.1.0"
 # File: config_flow.py
 # Description: Config Flow + Options Flow for House Voice Manager.
 #              Config flow: no fields – user just clicks Submit to install.
@@ -19,7 +19,10 @@ try:
 except ImportError:
     ConfigFlowResult = FlowResult  # type: ignore[misc,assignment]
 
+from .registry import DEFAULT_HEARTBEAT_SECONDS, MAX_HEARTBEAT_SECONDS, MIN_HEARTBEAT_SECONDS
+
 from .const import (
+    CONF_HEARTBEAT_SECONDS,
     CONF_PRESENCE_PERSONS,
     CONF_QUIET_END,
     CONF_QUIET_START,
@@ -82,6 +85,7 @@ class HouseVoiceOptionsFlow(OptionsFlow):
         current_end   = self._config_entry.options.get(CONF_QUIET_END,   DEFAULT_QUIET_END)
         current_tts   = self._config_entry.options.get(CONF_TTS_ENTITY,  DEFAULT_TTS_ENTITY)
         current_persons = list(self._config_entry.options.get(CONF_PRESENCE_PERSONS, []))
+        current_heartbeat = int(self._config_entry.options.get(CONF_HEARTBEAT_SECONDS, DEFAULT_HEARTBEAT_SECONDS))
 
         return self.async_show_form(
             step_id="init",
@@ -95,6 +99,9 @@ class HouseVoiceOptionsFlow(OptionsFlow):
                 vol.Required(CONF_TTS_ENTITY, default=current_tts): str,
                 vol.Optional(CONF_PRESENCE_PERSONS, default=current_persons): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="person", multiple=True)
+                ),
+                vol.Required(CONF_HEARTBEAT_SECONDS, default=current_heartbeat): vol.All(
+                    int, vol.Range(min=MIN_HEARTBEAT_SECONDS, max=MAX_HEARTBEAT_SECONDS)
                 ),
             }),
             description_placeholders={

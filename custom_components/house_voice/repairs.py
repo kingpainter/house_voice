@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.1.0"
 # File: repairs.py
 # Description: Repairs support for House Voice Manager.
 #              Creates a HA repair issue if script.ultra_tts is not found.
@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 
-from .const import DOMAIN
+from .const import DOMAIN, ISSUE_INTEGRATION_MISSING_PREFIX
 
 ISSUE_EVENT_FAILING_PREFIX = "event_failing_"
 
@@ -61,3 +61,22 @@ def raise_issue_event_failing(hass: HomeAssistant, event_id: str, failures: int)
 def clear_issue_event_failing(hass: HomeAssistant, event_id: str) -> None:
     """Remove the repair issue for one event."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_EVENT_FAILING_PREFIX}{event_id}")
+
+
+def raise_issue_integration_missing(hass: HomeAssistant, domain: str, name: str) -> None:
+    """Warn that a registered integration has stopped sending its heartbeat."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_INTEGRATION_MISSING_PREFIX}{domain}",
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="integration_missing",
+        translation_placeholders={"name": name},
+    )
+
+
+def clear_issue_integration_missing(hass: HomeAssistant, domain: str) -> None:
+    """Remove the repair issue for one integration, when it registers again or is removed."""
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_INTEGRATION_MISSING_PREFIX}{domain}")

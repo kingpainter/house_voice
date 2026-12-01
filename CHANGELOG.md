@@ -1,3 +1,16 @@
+## [4.1.0] - 2026-12-01
+
+### Added
+- **Integration registry.** Integrations register with `house_voice.register_integration` (`domain`, `version`, `contract`, optional `name`). The reply says whether the contract is accepted and gives the heartbeat interval. Registration is optional, and pushes work without it.
+- **Heartbeat.** The same call is the integration's heartbeat, sent at the interval House Voice returns. `sensor.house_voice_state` now carries `last_heartbeat`, `api_version` and `integrations_count` as attributes. `last_heartbeat` is kept out of the recorder.
+- **`house_voice.unregister_integration`** removes an integration from the registry and clears its repair issue.
+- **Missing integrations.** An integration that has not registered within three heartbeat intervals is reported as missing, with repair issue `integration_missing_<domain>`.
+- **Heartbeat interval option** (30–600 s, default 60 s), set in the Options Flow. It takes effect without a reload.
+- Diagnostics include the registry and the heartbeat interval.
+
+### Changed
+- `house_voice.push_briefing` marks a registered integration as sending briefings the first time one of its packets is spoken.
+
 ## [4.0.0] - 2026-12-01
 
 ### Breaking

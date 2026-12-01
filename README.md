@@ -316,6 +316,20 @@ An integration decides what to say and when. It builds a packet and calls `house
 
 Presence persons are chosen in the integration options. Unknown or unavailable states count as present.
 
+## Integration registry and heartbeat
+
+Integrations can register with House Voice. Registration is optional: pushes work without it.
+
+- **Register:** call `house_voice.register_integration` with `domain`, `version`, `contract` (1) and optional `name`. The reply says whether the contract is accepted and gives `heartbeat_seconds`.
+- **Heartbeat:** the same call, repeated at the returned interval, is the heartbeat. The interval is set in House Voice's options (30–600 s, default 60 s).
+- **Restart:** an integration should register again when `sensor.house_voice_state` changes from `unavailable` to a valid state.
+- **Unregister:** `house_voice.unregister_integration` with `domain` removes the entry and its repair issue.
+- **Missing:** an integration that has not registered within three intervals is reported as missing. A repair issue `integration_missing_<domain>` is created and cleared when it registers again.
+- **Liveness data:** `sensor.house_voice_state` has the attributes `last_heartbeat`, `api_version` and `integrations_count`. `last_heartbeat` is not recorded in history.
+- **Diagnostics:** the registry and heartbeat interval are included.
+
+The panel does not show the list yet.
+
 ## Habits and presence
 
 Arrivals and departures of `person.*` entities are counted per person, weekday and hour and stored locally in Home Assistant. The panel no longer shows habit suggestions.
