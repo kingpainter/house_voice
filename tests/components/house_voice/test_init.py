@@ -3,7 +3,6 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from homeassistant.const import Platform
 
 from custom_components.house_voice.const import (
     DOMAIN,
@@ -27,6 +26,7 @@ def mock_config_entry():
 async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry):
     """Setup registers all HA services (say, say_text, add, delete, test, test_sensor, acknowledge, push_briefing = 8)."""
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
+         patch("custom_components.house_voice.HouseVoiceIntegrations", return_value=_storage_mock()), \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
          patch("custom_components.house_voice.HouseVoiceHabits", return_value=_storage_mock()), \
@@ -64,8 +64,8 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
         result = await async_setup_entry(mock_hass, mock_config_entry)
 
     assert result is True
-    # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_register.call_count == 8
+    # 10 services, same list as on unload
+    assert mock_hass.services.async_register.call_count == 10
 
     registered = {
         call[0][1]
@@ -81,6 +81,7 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
 async def test_async_setup_entry_stores_data(mock_hass, mock_config_entry):
     """Setup stores engine and storage in hass.data."""
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
+         patch("custom_components.house_voice.HouseVoiceIntegrations", return_value=_storage_mock()), \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
          patch("custom_components.house_voice.HouseVoiceConditions") as mock_cond_cls, \
          patch("custom_components.house_voice.HouseVoiceHabits", return_value=_storage_mock()), \
