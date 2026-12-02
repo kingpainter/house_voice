@@ -1,4 +1,4 @@
-# VERSION = "4.1.0"
+# VERSION = "4.2.1"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -15,7 +14,6 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -40,28 +38,24 @@ _LOGGER = logging.getLogger(__name__)
 
 from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants  # noqa: E402
 from .const import (  # noqa: E402
-    CONF_HEARTBEAT_SECONDS,
     CONF_PRESENCE_PERSONS,
+    CONF_SPEAKERS,
     SERVICE_ACKNOWLEDGE,
     SERVICE_PUSH_BRIEFING,
     SERVICE_REGISTER_INTEGRATION,
     SERVICE_TEST_SENSOR,
     SERVICE_UNREGISTER_INTEGRATION,
 )
-from .push import RESULT_SPOKEN  # noqa: E402
+from .push import RESULT_REJECTED, RESULT_SPOKEN  # noqa: E402
 from .registry import (  # noqa: E402
-    DEFAULT_HEARTBEAT_SECONDS,
-    MIN_HEARTBEAT_SECONDS,
-    REGISTRY_CONTRACT,
-    clamp_heartbeat,
     mark_briefing_sent,
-    missing_domains,
     register,
+    touch,
     unregister,
     unsupported_contract_reason,
     validate_registration,
 )
-from .repairs import clear_issue_integration_missing, raise_issue_integration_missing  # noqa: E402
+from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -87,40 +81,16 @@ class HouseVoiceRuntimeData:
     sensor: Any | None = None
     panel_registered: bool = False
     habits: Any | None = None
-    # Integration registry (contract v2, section 10)
+    # Integration registry (contract v2.1, section 10)
     integrations_store: HouseVoiceIntegrations | None = None
     integrations: dict[str, dict[str, Any]] = field(default_factory=dict)
-    heartbeat_at: datetime | None = None
-    state_sensor: Any | None = None
-    reported_missing: set[str] = field(default_factory=set)
+    # Integrations that have had contact since House Voice started (not stored: after a restart they are waiting)
+    contacted: set[str] = field(default_factory=set)
 
 
-def _heartbeat_interval(entry: ConfigEntry) -> int:
-    """Heartbeat interval in seconds from the options, kept in range."""
-    return clamp_heartbeat(entry.options.get(CONF_HEARTBEAT_SECONDS, DEFAULT_HEARTBEAT_SECONDS))
-
-
-async def _async_heartbeat(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Run on a short timer: publish House Voice's heartbeat and check registered integrations.
-
-    Runs every MIN_HEARTBEAT_SECONDS so a changed interval takes effect without a reload.
-    The heartbeat time is only written when the configured interval has passed.
-    """
-    runtime: HouseVoiceRuntimeData = entry.runtime_data
-    now = dt_util.utcnow()
-    interval = _heartbeat_interval(entry)
-
-    if runtime.heartbeat_at is None or (now - runtime.heartbeat_at).total_seconds() >= interval - 1:
-        runtime.heartbeat_at = now
-        if runtime.state_sensor is not None:
-            runtime.state_sensor.refresh_heartbeat()
-
-    missing = set(missing_domains(runtime.integrations, now, interval))
-    for domain in sorted(missing - runtime.reported_missing):
-        raise_issue_integration_missing(hass, domain, runtime.integrations[domain]["name"])
-    for domain in sorted(runtime.reported_missing - missing):
-        clear_issue_integration_missing(hass, domain)
-    runtime.reported_missing = missing
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload when options change, so the speaker list and its state tracking stay current."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -150,6 +120,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not entry.options.get(CONF_PRESENCE_PERSONS):
         _LOGGER.warning("House Voice: no presence persons selected, pushes are never dropped for absence")
 
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if not entry.options.get(CONF_SPEAKERS):
+        _LOGGER.warning("House Voice: no speakers selected, nothing is spoken until speakers are chosen in the options")
+
     entry.runtime_data = HouseVoiceRuntimeData(
         storage=storage,
         groups=groups,
@@ -161,14 +135,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         integrations=integrations_store.data,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    # Heartbeat timer: publishes House Voice's heartbeat and checks registered integrations.
-    async def _heartbeat_tick(now: datetime) -> None:
-        await _async_heartbeat(hass, entry)
-
-    entry.async_on_unload(
-        async_track_time_interval(hass, _heartbeat_tick, timedelta(seconds=MIN_HEARTBEAT_SECONDS))
-    )
 
     # ── Register HA services ───────────────────────────────────────────────
 
@@ -324,16 +290,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     async def handle_push_briefing(call) -> dict:
-        """Handle house_voice.push_briefing – speak a packet pushed by an integration.
+        """Handle house_voice.push_briefing – speak a packet from a registered integration.
 
         Returns one result: spoken, dropped_quiet_hours, dropped_nobody_home or rejected.
+        A push from a source that has not said hello is rejected with not_registered.
+        Every answered push is contact, whatever its result.
         """
+        runtime = entry.runtime_data
         packet = call.data["packet"]
-        result = await engine.push_briefing(packet, call.data["speakers"])
         source = packet.get("source") if isinstance(packet, dict) else None
-        if result.get("result") == RESULT_SPOKEN and isinstance(source, str):
-            if mark_briefing_sent(entry.runtime_data.integrations, source):
-                entry.runtime_data.integrations_store.save_later()
+        if not isinstance(source, str) or source not in runtime.integrations:
+            return {"result": RESULT_REJECTED, "source": source, "error": "not_registered"}
+
+        result = await engine.push_briefing(packet, call.data["speakers"])
+        touch(runtime.integrations, source, dt_util.utcnow())
+        runtime.contacted.add(source)
+        if result.get("result") == RESULT_SPOKEN:
+            mark_briefing_sent(runtime.integrations, source)
+        runtime.integrations_store.save_later()
         return result
 
     hass.services.async_register(
@@ -346,7 +320,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     async def handle_register_integration(call) -> dict:
-        """Handle house_voice.register_integration – handshake and heartbeat in one call."""
+        """Handle house_voice.register_integration – the hello.
+
+        It is answered with accepted, a timestamp and the current rules. A hello that is
+        not answered does not count as registration.
+        """
         try:
             clean = validate_registration(dict(call.data))
         except ValueError as err:
@@ -357,29 +335,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return {"accepted": False, "reason": reason}
 
         runtime = entry.runtime_data
-        register(runtime.integrations, clean, dt_util.utcnow())
+        now = dt_util.utcnow()
+        register(runtime.integrations, clean, now)
+        runtime.contacted.add(clean["domain"])
         runtime.integrations_store.save_later()
-        return {
-            "accepted": True,
-            "contract": REGISTRY_CONTRACT,
-            "heartbeat_seconds": _heartbeat_interval(entry),
-        }
+        return {"accepted": True, "timestamp": now.isoformat(), "rules": rules(entry.options)}
 
     async def handle_unregister_integration(call) -> None:
-        """Handle house_voice.unregister_integration – remove an integration and its repair issue."""
+        """Handle house_voice.unregister_integration – remove an integration from the registry."""
         domain = call.data["domain"]
         runtime = entry.runtime_data
+        runtime.contacted.discard(domain)
         if unregister(runtime.integrations, domain):
             await runtime.integrations_store.async_save()
-        clear_issue_integration_missing(hass, domain)
-        runtime.reported_missing.discard(domain)
 
     hass.services.async_register(
         DOMAIN, SERVICE_REGISTER_INTEGRATION, handle_register_integration,
         schema=vol.Schema({
             vol.Required("domain"):   cv.string,
             vol.Required("version"):  cv.string,
-            vol.Optional("name"):     cv.string,
+            vol.Required("name"):     cv.string,
             vol.Required("contract"): vol.Coerce(int),
         }),
         supports_response=SupportsResponse.ONLY,

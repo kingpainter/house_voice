@@ -1,6 +1,6 @@
 /**
  * House Voice Panel — Tooltips & Help Text Enhancement
- * Version: 3.21.1
+ * Version: 4.2.1
  * Description: Dynamic tooltip enhancement for panel UI elements
  *
  * This module adds helpful tooltips to all major UI elements in the House Voice panel.

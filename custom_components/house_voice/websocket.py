@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.2.1"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -13,7 +13,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import time
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
@@ -26,7 +25,10 @@ except ImportError:
     from homeassistant.exceptions import HomeAssistantError
     ServiceValidationError = HomeAssistantError
 
-from .const import DOMAIN, PRIORITIES
+from .const import CONF_SPEAKERS, DOMAIN, PRIORITIES
+from .registry import list_rows
+from .sensor import speaker_rows
+from .terms import interval_seconds
 from .event_meta import normalize_area, normalize_repeat, normalize_tags, normalize_variants
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +38,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     """Register all WebSocket commands for the House Voice panel."""
     websocket_api.async_register_command(hass, ws_get_events)
     websocket_api.async_register_command(hass, ws_get_media_players)
+    websocket_api.async_register_command(hass, ws_get_integrations)
     websocket_api.async_register_command(hass, ws_save_event)
     websocket_api.async_register_command(hass, ws_delete_event)
     websocket_api.async_register_command(hass, ws_test_event)
@@ -122,6 +125,29 @@ def ws_get_events(
         connection.send_error(msg["id"], "unknown_error", str(err))
 
 
+# ── Integration registry and speaker list (panel tab) ──────────────────────────
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_integrations"})
+@callback
+def ws_get_integrations(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any]
+) -> None:
+    """Return the integration registry (with status) and the speaker list."""
+    entry = _get_entry(hass)
+    runtime = getattr(entry, "runtime_data", None) if entry else None
+    if runtime is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not set up")
+        return
+    interval = interval_seconds(entry.options)
+    connection.send_result(msg["id"], {
+        "integrations": list_rows(runtime.integrations, dt_util.utcnow(), interval, runtime.contacted),
+        "speakers": speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or [])),
+        "interval_seconds": interval,
+    })
+
+
 # ── Get all media_player entities from HA ─────────────────────────────────────
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_media_players"})
@@ -145,7 +171,7 @@ def ws_get_media_players(
     except (AttributeError, TypeError) as err:
         _LOGGER.warning("House Voice WS error (get_media_players): Invalid media_player state: %s", err)
         connection.send_error(msg["id"], "invalid_data", f"Failed to retrieve media players: {err}")
-    except Exception as err:
+    except Exception:
         _LOGGER.exception("House Voice WS error (get_media_players)")
         connection.send_error(msg["id"], "unknown_error", "Failed to retrieve media players. Check logs.")
 

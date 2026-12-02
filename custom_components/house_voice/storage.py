@@ -1,4 +1,4 @@
-# VERSION = "4.1.0"
+# VERSION = "4.2.1"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
@@ -8,9 +8,10 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, STORAGE_CONDITIONS_KEY, STORAGE_INTEGRATIONS_KEY, STORAGE_KEY, STORAGE_VERSION
-import time
+from datetime import date
 from typing import Any
+
+from .const import STORAGE_CONDITIONS_KEY, STORAGE_INTEGRATIONS_KEY, STORAGE_KEY, STORAGE_VERSION
 
 
 class HouseVoiceIntegrations:
@@ -35,7 +36,7 @@ class HouseVoiceIntegrations:
         await self.store.async_save(self.data)
 
     def save_later(self) -> None:
-        """Batch a save for heartbeat updates, so every call does not write to disk."""
+        """Batch a save after a hello or push, so every call does not write to disk."""
         self.store.async_delay_save(lambda: self.data, 10)
 
 
@@ -197,37 +198,6 @@ class HouseVoiceExecutionHistory:
         await self.async_save()
         return exec_id
 
-    async def async_update_execution(self, exec_id: str, updates: dict) -> bool:
-        """Update execution record (status, finished time, error, etc). Returns True if successful."""
-        from datetime import datetime, timezone
-        
-        if exec_id not in self.data:
-            return False
-        
-        # Auto-set finished time if status changed to terminal state
-        if updates.get("status") in ("completed", "failed", "blocked_condition"):
-            updates.setdefault("finished", datetime.now(timezone.utc).isoformat())
-        
-        self.data[exec_id].update(updates)
-        await self.async_save()
-        return True
-
-    async def async_append_step_result(self, exec_id: str, step_result: dict) -> bool:
-        """Append a step execution result to an execution record."""
-        if exec_id not in self.data:
-            return False
-        
-        if "steps" not in self.data[exec_id]:
-            self.data[exec_id]["steps"] = []
-        
-        self.data[exec_id]["steps"].append(step_result)
-        await self.async_save()
-        return True
-
-    def get_execution(self, exec_id: str) -> dict | None:
-        """Return execution record for the given ID, or None if not found."""
-        return self.data.get(exec_id)
-
     def list_executions(self, chain_id: str | None = None, limit: int = 50) -> list[dict]:
         """Return list of executions, optionally filtered by chain_id. Newest first."""
         executions = list(self.data.values())
@@ -242,23 +212,6 @@ class HouseVoiceExecutionHistory:
         # Limit results
         return executions[:limit]
 
-    async def async_prune_old_executions(self, keep_count: int = 1000) -> int:
-        """Remove old execution records, keeping only the newest keep_count. Returns count deleted."""
-        executions = list(self.data.values())
-        
-        # Sort by started time (oldest first)
-        executions.sort(key=lambda e: e.get("started", ""))
-        
-        to_delete = executions[:-keep_count] if len(executions) > keep_count else []
-        
-        for exec_record in to_delete:
-            if exec_record.get("id"):
-                del self.data[exec_record["id"]]
-        
-        if to_delete:
-            await self.async_save()
-        
-        return len(to_delete)
     def list_executions_filtered(
         self,
         chain_id: str | None = None,
@@ -338,30 +291,3 @@ class HouseVoiceExecutionHistory:
         
         return execution
     
-    def list_execution_summary(self, chain_id: str | None = None, limit: int = 50) -> list[dict]:
-        """Return minimal execution summary (for table display).
-        
-        Each record contains: id, chain_id, status, started, step_count.
-        """
-        executions = list(self.data.values())
-        
-        if chain_id:
-            executions = [e for e in executions if e.get("chain_id") == chain_id]
-        
-        # Sort by started time (newest first)
-        executions.sort(key=lambda e: e.get("started", ""), reverse=True)
-        
-        # Return summary fields only
-        summary = []
-        for e in executions[:limit]:
-            summary.append({
-                "id": e.get("id"),
-                "chain_id": e.get("chain_id"),
-                "status": e.get("status"),
-                "started": e.get("started"),
-                "finished": e.get("finished"),
-                "step_count": len(e.get("steps", [])),
-                "error": e.get("error"),
-            })
-        
-        return summary

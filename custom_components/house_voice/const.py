@@ -1,9 +1,9 @@
-# VERSION = "4.0.0"
+# VERSION = "4.2.1"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "4.1.0"
+VERSION = "4.2.1"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -25,9 +25,6 @@ SERVICE_PUSH_BRIEFING = "push_briefing"
 SERVICE_REGISTER_INTEGRATION = "register_integration"
 SERVICE_UNREGISTER_INTEGRATION = "unregister_integration"
 
-# Repair issues
-ISSUE_INTEGRATION_MISSING_PREFIX = "integration_missing_"
-
 # Panel
 PANEL_TITLE    = "House Voice"
 PANEL_ICON     = "mdi:microphone-message"
@@ -46,7 +43,8 @@ CONF_QUIET_START   = "quiet_hours_start"
 CONF_QUIET_END     = "quiet_hours_end"
 CONF_TTS_ENTITY    = "tts_entity"
 CONF_PRESENCE_PERSONS = "presence_persons"
-CONF_HEARTBEAT_SECONDS = "heartbeat_seconds"
+CONF_SPEAKERS = "speakers"
+CONF_INTERVAL_SECONDS = "interval_seconds"
 
 # Defaults
 DEFAULT_QUIET_START = 22
@@ -77,22 +75,6 @@ SPAM_FILTER_SECONDS = 30                        # minimum seconds between repeat
 SPAM_CLEANUP_AGE = 3600                         # cleanup _last_spoken entries older than this
 HISTORY_MAX_ENTRIES = 50                        # max in-memory history log size
 
-# REST API (Sprint 1)
-REST_API_PORT = 8765
-REST_API_HOST = "127.0.0.1"
- 
-# History Database (Sprint 1)
-HISTORY_DB_NAME = "house_voice_history.db"
-HISTORY_CLEANUP_DAYS = 30
-
-
-# History / Execution constants
-DEFAULT_HISTORY_LIMIT = 50
-EXECUTION_STATUSES = ("in_progress", "completed", "failed", "blocked_condition")
-EXECUTION_STATUS_SUCCESS = "completed"
-EXECUTION_STATUS_FAILED = "failed"
-EXECUTION_STATUS_BLOCKED = "blocked_condition"
-EXECUTION_STATUS_IN_PROGRESS = "in_progress"
 
 # ── Bus events (public API, see docs/api/events.md) ─────────────────────────
 EVENT_SAY_STARTED  = f"{DOMAIN}_say_started"

@@ -1,6 +1,6 @@
 register_integration:
   name: Register integration
-  description: Register an integration with House Voice, or send its heartbeat. Returns whether the contract is accepted and the heartbeat interval.
+  description: Say hello to House Voice from an integration. Answers whether the contract is accepted, with the time and the quiet hours and presence rules.
   fields:
     domain:
       name: Domain
@@ -18,7 +18,9 @@ register_integration:
         text:
     name:
       name: Name
-      description: Display name shown in the House Voice panel. Defaults to the domain.
+      description: Display name shown in the House Voice panel.
+      required: true
+      example: Indeklima
       selector:
         text:
     contract:

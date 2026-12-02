@@ -1,4 +1,4 @@
-# VERSION = "4.1.0"
+# VERSION = "4.2.1"
 # File: sensor.py
 # Description: Statistics sensor for House Voice Manager – counts TTS messages today
 #              v3.3.1: registers itself on entry.runtime_data instead of hass.data[DOMAIN].
@@ -12,10 +12,12 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 
-from .const import CONF_PRESENCE_PERSONS
+from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS
 from .registry import REGISTRY_CONTRACT
+from .terms import interval_seconds, rules
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,8 +32,32 @@ async def async_setup_entry(
     state_sensor = HouseVoiceStateSensor(hass, entry)
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
-        entry.runtime_data.state_sensor = state_sensor
     async_add_entities([sensor, state_sensor])
+
+
+def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, object]]:
+    """The speakers House Voice may use, with their room (HA area) and online state (section 6.4)."""
+    entity_registry = er.async_get(hass)
+    device_registry = dr.async_get(hass)
+    area_registry = ar.async_get(hass)
+    rows: list[dict[str, object]] = []
+    for entity_id in entity_ids:
+        state = hass.states.get(entity_id)
+        area_id = None
+        entity_entry = entity_registry.async_get(entity_id)
+        if entity_entry is not None:
+            area_id = entity_entry.area_id
+            if area_id is None and entity_entry.device_id:
+                device = device_registry.async_get(entity_entry.device_id)
+                area_id = device.area_id if device else None
+        area = area_registry.async_get_area(area_id) if area_id else None
+        rows.append({
+            "entity_id": entity_id,
+            "name": (state.attributes.get("friendly_name") if state else None) or entity_id,
+            "area": area.name if area else None,
+            "online": bool(state is not None and state.state not in ("unavailable", "unknown")),
+        })
+    return rows
 
 
 class HouseVoiceTodaySensor(SensorEntity):
@@ -74,8 +100,6 @@ class HouseVoiceStateSensor(SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["ready", "quiet_hours", "away"]
     _attr_should_poll = False
-    # last_heartbeat changes every interval; keep it out of the recorder.
-    _unrecorded_attributes = frozenset({"last_heartbeat"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
@@ -91,21 +115,13 @@ class HouseVoiceStateSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        """Heartbeat and handshake data for integrations (contract v2, section 10)."""
-        runtime_data = getattr(self._entry, "runtime_data", None)
-        if runtime_data is None:
-            return {}
-        heartbeat_at = runtime_data.heartbeat_at
+        """The terms House Voice offers integrations (contract v2.1, section 6.2)."""
         return {
-            "last_heartbeat": heartbeat_at.isoformat() if heartbeat_at else None,
-            "api_version": REGISTRY_CONTRACT,
-            "integrations_count": len(runtime_data.integrations),
+            "supported_contracts": [REGISTRY_CONTRACT],
+            "interval": interval_seconds(self._entry.options),
+            "rules": rules(self._entry.options),
+            "speakers": speaker_rows(self._hass, list(self._entry.options.get(CONF_SPEAKERS) or [])),
         }
-
-    @callback
-    def refresh_heartbeat(self) -> None:
-        """Write a new heartbeat time (called by the heartbeat timer in __init__.py)."""
-        self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         """Refresh every minute, and when a selected person changes state."""
@@ -114,11 +130,21 @@ class HouseVoiceStateSensor(SensorEntity):
             self.async_on_remove(
                 async_track_state_change_event(self._hass, persons, self._on_person_change)
             )
+        speakers = list(self._entry.options.get(CONF_SPEAKERS) or [])
+        if speakers:
+            self.async_on_remove(
+                async_track_state_change_event(self._hass, speakers, self._on_speaker_change)
+            )
         self.async_on_remove(async_track_time_change(self._hass, self._on_tick, second=0))
 
     @callback
     def _on_person_change(self, event) -> None:
         """A selected person changed state."""
+        self.async_write_ha_state()
+
+    @callback
+    def _on_speaker_change(self, event) -> None:
+        """A speaker on the list changed state (online or offline)."""
         self.async_write_ha_state()
 
     @callback

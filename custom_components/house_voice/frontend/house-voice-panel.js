@@ -125,13 +125,16 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "3.21.1";
+    this._version       = "4.2.1";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
     this._conditions    = {};      // { id: { label, entity_id, state } }
     this._players       = [];
     this._history       = [];
+    this._integrations  = [];   // registry rows with status
+    this._speakers      = [];   // speakers House Voice may use
+    this._interval      = 600;
     this._tab           = "events";       // "events" | "groups" | "history"
     this._pending = {};
     this._editingId     = null;
@@ -188,6 +191,7 @@ class HouseVoicePanel extends HTMLElement {
         this._loadPlayers(),
         this._loadHistory(),
         this._loadPending(),
+        this._loadIntegrations(),
       ]);
     } finally {
       this._loading = false;
@@ -229,6 +233,15 @@ class HouseVoicePanel extends HTMLElement {
       const res = await this._hass.callWS({ type: "house_voice/get_history" });
       this._history = res.history || [];
     } catch (e) { console.error("House Voice: load history", e); this._history = []; }
+  }
+
+  async _loadIntegrations() {
+    try {
+      const res = await this._hass.callWS({ type: "house_voice/get_integrations" });
+      this._integrations = res.integrations || [];
+      this._speakers     = res.speakers || [];
+      this._interval     = res.interval_seconds || 600;
+    } catch (e) { console.error("House Voice: load integrations", e); this._integrations = []; this._speakers = []; }
   }
 
   // ── Notifications ──────────────────────────────────────────────────────────
@@ -695,6 +708,53 @@ class HouseVoicePanel extends HTMLElement {
     }).join("");
   }
 
+  // ── Integrations tab ───────────────────────────────────────────────────────
+
+  _integrationsHTML() {
+    const statusStyle = {
+      connected:    "background:rgba(34,197,94,0.12);color:#16a34a;border:1px solid rgba(34,197,94,0.3)",
+      disconnected: "background:rgba(239,68,68,0.12);color:#dc2626;border:1px solid rgba(239,68,68,0.3)",
+      waiting:      "background:rgba(148,163,184,0.12);color:#64748b;border:1px solid rgba(148,163,184,0.3)",
+    };
+    const statusLabel = { connected: "Forbundet", disconnected: "Afbrudt", waiting: "Venter" };
+    const when = (iso) => (iso ? new Date(iso).toLocaleString("da-DK") : "–");
+
+    const integrations = this._integrations.length
+      ? this._integrations.map(i => `
+        <div class="event-card">
+          <div class="event-top">
+            <div class="event-id">${this._esc(i.name)}</div>
+            <span class="badge" style="${statusStyle[i.status] || ""}">${statusLabel[i.status] || this._esc(i.status)}</span>
+          </div>
+          <div class="event-meta">
+            <span>${this._esc(i.domain)} · v${this._esc(i.version)} · Sidst set: ${when(i.last_seen)}</span>
+            <span>${i.sends_briefings ? "📢 Har sendt briefings" : "Har ikke sendt briefings endnu"}</span>
+          </div>
+        </div>`).join("")
+      : `<div class="empty">Ingen integrationer har sagt hej endnu.</div>`;
+
+    const speakers = this._speakers.length
+      ? this._speakers.map(s => `
+        <div class="event-card">
+          <div class="event-top">
+            <div class="event-id">${this._esc(s.name)}</div>
+            <span class="badge" style="${s.online ? statusStyle.connected : statusStyle.disconnected}">${s.online ? "Online" : "Offline"}</span>
+          </div>
+          <div class="event-meta">
+            <span>${this._esc(s.entity_id)} · ${this._esc(s.area || "Intet rum")}</span>
+          </div>
+        </div>`).join("")
+      : `<div class="empty">Ingen højtalere valgt. Vælg dem i House Voice-indstillingerne.</div>`;
+
+    return `
+      <div class="integrations-tab">
+        <h3>Integrationer (interval ${this._interval} s)</h3>
+        ${integrations}
+        <h3>Højtalere til annoncering</h3>
+        ${speakers}
+      </div>`;
+  }
+
   // ── History tab ────────────────────────────────────────────────────────────
 
   _historyHTML() {
@@ -1136,7 +1196,9 @@ class HouseVoicePanel extends HTMLElement {
 
   _render() {
     const isEvents   = this._tab === "events";
-    const isGroups   = this._tab === "groups";    const isHistory  = this._tab === "history";
+    const isGroups   = this._tab === "groups";
+    const isHistory  = this._tab === "history";
+    const isIntegrations = this._tab === "integrations";
 
     this.shadowRoot.innerHTML = `
       <style>${this._css()}${this._extraCss()}
@@ -1174,6 +1236,7 @@ class HouseVoicePanel extends HTMLElement {
             <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">📋 Events</button>
             <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">👥 Grupper</button>
             <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">🕐 Historik</button>
+            <button class="tab ${isIntegrations ? 'active' : ''}" data-tab="integrations">🔌 Integrationer</button>
           </div>
         </div>
 
@@ -1193,6 +1256,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="content-area">
             ${isEvents   ? this._pendingHTML() + this._eventListHTML() + this._condLibHTML() : ""}
             ${isGroups   ? this._groupListHTML() : ""}            ${isHistory  ? this._historyHTML()   : ""}
+            ${isIntegrations ? this._integrationsHTML() : ""}
           </div>
         </div>
 

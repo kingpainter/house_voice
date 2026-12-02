@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.2.1"
 """Learn arrival and departure habits per person, weekday and hour.
 
 Plain counting, no machine learning. For each person, kind (arrive/depart),
@@ -16,9 +16,6 @@ MIN_HITS = 3              # the pattern must have happened on at least this many
 MIN_ELIGIBLE_DAYS = 4     # ... and the weekday must have passed at least this many times
 MIN_RATIO = 0.6           # ... on at least this share of those weekdays
 MAX_DATES_PER_KEY = 200
-
-KINDS = ("arrive", "depart")
-
 
 def make_key(person: str, kind: str, weekday: int, hour: int) -> str:
     return f"{person}|{kind}|{weekday}|{hour}"

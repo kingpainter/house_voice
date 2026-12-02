@@ -20,7 +20,8 @@
           "quiet_hours_end": "Stille timer slutter (time, 0–23)",
           "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)",
           "presence_persons": "Personer der tæller som hjemme (person-entiteter). Push droppes, når alle er væk. Lad stå tomt for aldrig at droppe pga. fravær.",
-          "heartbeat_seconds": "Heartbeat-interval i sekunder (30–600). En integration der ikke har registreret sig inden for tre intervaller, markeres som mangler."
+          "interval_seconds": "Interval i sekunder mellem hilsner (30–600). Standard 600. En integration er forbundet, så længe den har haft kontakt inden for to intervaller.",
+          "speakers": "Højtalere House Voice må bruge til briefings, say og say_text. Kun disse media players bruges."
         }
       }
     }
@@ -30,13 +31,13 @@
       "title": "script.ultra_tts er ikke tilgængelig",
       "description": "House Voice Manager kunne ikke kalde `script.ultra_tts`. Sørg for at scriptet findes og er korrekt konfigureret i Home Assistant. Voice events kan ikke afspilles, før dette er løst."
     },
-    "integration_missing": {
-      "title": "Integrationen {name} svarer ikke",
-      "description": "{name} er registreret i House Voice, men har ikke sendt sit heartbeat i flere intervaller. Tjek at integrationen kører, og at den kalder `house_voice.register_integration`."
-    },
     "event_failing": {
       "title": "Event fejler gentagne gange",
       "description": "Eventet '{event_id}' har fejlet {failures} gange i træk. Tjek højttalerne og TTS-integrationen."
+    },
+    "event_speaker_missing": {
+      "title": "Event har højtalere, der ikke er valgt",
+      "description": "{event_id} angiver højtalere, der ikke står på House Voices højtalerliste ({speakers}). Eventet spilles ikke. Vælg højtalerne i House Voice-indstillingerne, eller ret eventet."
     }
   },
   "exceptions": {
@@ -48,12 +49,15 @@
     },
     "ultra_tts_failed": {
       "message": "House Voice kunne ikke kalde script.ultra_tts for event '{event_id}'. Tjek at scriptet findes og fungerer korrekt."
+    },
+    "speaker_not_listed": {
+      "message": "Højtaler ikke på House Voices liste: {speakers}. Vælg højtalerne i House Voice-indstillingerne."
     }
   },
   "services": {
     "register_integration": {
       "name": "Registrer integration",
-      "description": "Registrer en integration i House Voice, eller send dens heartbeat. Returnerer om kontrakten accepteres og heartbeat-intervallet.",
+      "description": "Sig hej til House Voice fra en integration. Svarer om kontrakten accepteres, med tidspunkt og regler for stille tid og fravær.",
       "fields": {
         "domain": {
           "name": "Domæne",

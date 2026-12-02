@@ -1,5 +1,5 @@
 // House Voice Card — Lovelace card for ad hoc messages and acknowledgement.
-// VERSION = "3.21.1"
+// VERSION = "4.2.1"
 //
 // Config example:
 //   type: custom:house-voice-card

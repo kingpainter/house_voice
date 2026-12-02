@@ -20,7 +20,8 @@
           "quiet_hours_end": "Quiet hours end (hour, 0–23)",
           "tts_entity": "TTS entity ID (e.g. tts.home_assistant_cloud)",
           "presence_persons": "People who count as home (person entities). Pushes are dropped when all of them are away. Leave empty to never drop for absence.",
-          "heartbeat_seconds": "Heartbeat interval in seconds (30–600). An integration that has not registered within three intervals is reported as missing."
+          "interval_seconds": "Interval in seconds between hellos (30–600). Default 600. An integration is connected while it has had contact within two intervals.",
+          "speakers": "Speakers House Voice may use for briefings, say and say_text. Only these media players are used."
         }
       }
     }
@@ -30,13 +31,13 @@
       "title": "script.ultra_tts is not available",
       "description": "House Voice Manager failed to call `script.ultra_tts`. Make sure the script exists and is correctly configured in Home Assistant. Voice events cannot be spoken until this is resolved."
     },
-    "integration_missing": {
-      "title": "Integration {name} is not responding",
-      "description": "{name} registered with House Voice but has not sent its heartbeat for several intervals. Check that the integration is running and that it calls `house_voice.register_integration`."
-    },
     "event_failing": {
       "title": "Event fejler gentagne gange",
       "description": "Eventet '{event_id}' har fejlet {failures} gange i træk. Tjek højttalerne og TTS-integrationen."
+    },
+    "event_speaker_missing": {
+      "title": "Event names speakers not on the list",
+      "description": "{event_id} names speakers that are not on House Voice's speaker list ({speakers}). The event is not played. Choose the speakers in the House Voice options, or change the event."
     }
   },
   "exceptions": {
@@ -48,12 +49,15 @@
     },
     "ultra_tts_failed": {
       "message": "House Voice failed to call script.ultra_tts for event '{event_id}'. Check that the script exists and is working correctly."
+    },
+    "speaker_not_listed": {
+      "message": "Speaker not on House Voice's list: {speakers}. Choose the speakers in the House Voice options."
     }
   },
   "services": {
     "register_integration": {
       "name": "Register integration",
-      "description": "Register an integration with House Voice, or send its heartbeat. Returns whether the contract is accepted and the heartbeat interval.",
+      "description": "Say hello to House Voice from an integration. Answers whether the contract is accepted, with the time and the quiet hours and presence rules.",
       "fields": {
         "domain": {
           "name": "Domain",

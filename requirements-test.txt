@@ -1,6 +1,5 @@
-# Test dependencies for House Voice Manager
-pytest==8.0.2
-pytest-asyncio==0.23.5
-pytest-homeassistant-custom-component==0.13.109
+# Test dependencies for House Voice Manager (Python 3.14, Home Assistant 2026.1.0)
+# pytest and pytest-asyncio come from the test package, so they are not pinned here.
+pytest-homeassistant-custom-component==0.13.305
 voluptuous
 aiohttp

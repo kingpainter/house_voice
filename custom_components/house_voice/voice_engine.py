@@ -1,4 +1,4 @@
-# VERSION = "4.0.0"
+# VERSION = "4.2.1"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -22,7 +22,6 @@ try:
     from homeassistant.exceptions import ServiceValidationError
 except ImportError:
     # Fallback for older HA versions
-    from homeassistant.exceptions import HomeAssistantError
     
     class ServiceValidationError(HomeAssistantError):
         """Service validation error that accepts keyword arguments."""
@@ -36,6 +35,7 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_SPEAKERS,
     CONF_PRESENCE_PERSONS,
     CONF_QUIET_END,
     CONF_QUIET_START,
@@ -51,6 +51,7 @@ from .const import (
     HISTORY_MAX_ENTRIES,
 )
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
+from .registry import unlisted
 from .push import (
     RESULT_DROPPED_AWAY,
     RESULT_DROPPED_QUIET,
@@ -63,7 +64,6 @@ from .push import (
     validate_packet,
 )
 from .ultra_tts import UltraTTS
-from .speaker_control.volume_controller import VolumeControllerV2
 
 from .const import (
     EVENT_SAY_FAILED,
@@ -173,7 +173,7 @@ class VoiceEngine:
                     job.get("event_id", "?"),
                     err,
                 )
-            except Exception as err:  # Unexpected error — log and continue
+            except Exception:  # Unexpected error — log and continue
                 _LOGGER.exception(
                     "House Voice: unexpected queue worker error for event '%s'",
                     job.get("event_id", "?"),
@@ -242,6 +242,20 @@ class VoiceEngine:
                 translation_key="no_speakers",
                 translation_placeholders={"event_id": event_id},
             )
+
+        # Global speaker list: an event may only use speakers House Voice has been given
+        unlisted_speakers = unlisted(resolved_speakers, self._allowed_speakers())
+        if unlisted_speakers:
+            _LOGGER.warning(
+                "House Voice: event '%s' not played, speakers not on the list: %s",
+                event_id, ", ".join(unlisted_speakers),
+            )
+            self._log_history(event_id, message, "blocked_speaker_not_listed")
+            from .repairs import raise_issue_event_speaker_missing
+            raise_issue_event_speaker_missing(self.hass, event_id, unlisted_speakers)
+            return
+        from .repairs import clear_issue_event_speaker_missing
+        clear_issue_event_speaker_missing(self.hass, event_id)
 
         # Spam filter
         now = time.monotonic()
@@ -333,6 +347,14 @@ class VoiceEngine:
                 translation_placeholders={"event_id": "say_text"},
             )
 
+        unlisted_speakers = unlisted(resolved_speakers, self._allowed_speakers())
+        if unlisted_speakers:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="speaker_not_listed",
+                translation_placeholders={"speakers": ", ".join(unlisted_speakers)},
+            )
+
         message = self._render_template(message, "say_text")
         speaker_str = self._build_speaker_str(resolved_speakers)
 
@@ -362,6 +384,18 @@ class VoiceEngine:
 
         source = clean["source"]
         history_id = f"push:{source}"
+        allowed = self._allowed_speakers()
+        if not allowed:
+            return {"result": RESULT_REJECTED, "source": source, "error": "no_speakers"}
+        unknown = unlisted(speakers, allowed)
+        if unknown:
+            return {
+                "result": RESULT_REJECTED,
+                "source": source,
+                "error": "unknown_speaker",
+                "speakers": unknown,
+            }
+
         state = self._house_state()
         if state == STATE_QUIET:
             _LOGGER.info("House Voice: push from '%s' dropped, quiet hours", source)
@@ -391,6 +425,12 @@ class VoiceEngine:
         self._log_history(history_id, message, "spoken")
         self._increment_sensor()
         return {"result": RESULT_SPOKEN, "source": source}
+
+    def _allowed_speakers(self) -> list[str]:
+        """The global speaker list from the options: the only speakers House Voice may use."""
+        if not self.entry:
+            return []
+        return list(self.entry.options.get(CONF_SPEAKERS) or [])
 
     def house_state(self) -> str:
         """Current state for the state entity and push gate: ready, quiet_hours or away."""
@@ -619,7 +659,10 @@ class VoiceEngine:
                     translation_placeholders={"event_id": event_id},
                 ) from err
 
-        self._fail_streak.pop(event_id, None)
+        from .repairs import clear_issue_event_failing, clear_issue_ultra_tts_missing
+        if self._fail_streak.pop(event_id, None) is not None:
+            clear_issue_event_failing(self.hass, event_id)
+        clear_issue_ultra_tts_missing(self.hass)
         self._fire(
             EVENT_SAY_FINISHED,
             duration_seconds=round(time.monotonic() - started, 2),
@@ -761,7 +804,7 @@ class VoiceEngine:
             sensor.increment()
         except (AttributeError, TypeError) as err:
             _LOGGER.warning("House Voice: Failed to increment sensor: %s", err)
-        except Exception as err:  # Unexpected error – log but don't fail
+        except Exception:  # Unexpected error – log but don't fail
             _LOGGER.exception("House Voice: Unexpected error incrementing sensor")
 
 

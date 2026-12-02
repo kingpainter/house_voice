@@ -1,3 +1,36 @@
+## [4.2.1] - 2026-12-02
+
+Contract v2.1, section 10. Replaces the 4.1.0 registry design, which is described below as history.
+
+### Changed
+- **Hello** (`house_voice.register_integration`): `name`, `version`, `domain` and `contract` are all required. The answer is `{accepted, timestamp, rules}`. A hello counts only when it has been answered.
+- **Status** in the panel and diagnostics: `waiting` (no contact since House Voice started), `connected` (contact within 2 × interval) or `disconnected`. Replaces `active` and `missing`.
+- **Contact**: an answered hello, or an answered push with any result, counts. Before, only the hello did.
+- **Interval** default is 600 s (range 30–600 s). Replaces 60 s.
+- **Terms on the sensor**: `sensor.house_voice_state` carries `supported_contracts`, `interval` and `rules`. Replaces `last_heartbeat`, `api_version` and `integrations_count`.
+- **Diagnostics** show `last_seen` and `status` from the new model. The panel does not show the registry yet.
+
+### Added
+- **Speaker list.** The options flow has a multi-select of `media_player` entities, `speakers`. Only these are used by briefings, `say` and `say_text`. The list is announced on `sensor.house_voice_state` as `speakers`, with `entity_id`, name, room (HA area) and `online`.
+- A briefing push must name speakers from the list. Otherwise it is rejected with `error: unknown_speaker` (naming the speakers) or `error: no_speakers` (empty list).
+- `say_text` with a speaker not on the list raises `speaker_not_listed`.
+- An event with a speaker not on the list is not played. It is logged, and repair issue `event_speaker_missing_<event_id>` lists the speakers. The issue clears when the event plays again.
+- A startup warning when no speakers are selected.
+- Options changes reload the integration, so the speaker list and its state tracking stay current.
+- **Panel tab "Integrationer"** shows the registry with `waiting`, `connected` or `disconnected`, and the speaker list with room and online state. Backed by the WebSocket command `house_voice/get_integrations`.
+- **Fixed:** repair issues `ultra_tts_missing` and `event_failing_<event_id>` are cleared after the next successful announcement. Before, they stayed forever.
+- **Removed (dead code):** the unused `speaker_control/` package, unused REST API, history database and execution status constants, unused execution storage methods (`async_update_execution`, `async_append_step_result`, `get_execution`, `async_prune_old_executions`, `list_execution_summary`) and `KINDS` in `habits.py`.
+
+### Removed
+- The `integration_missing_<domain>` repair issue and its texts. Status is shown instead.
+- The 30-second heartbeat timer. Status is computed when it is read.
+
+### Changed behaviour
+- A push from a source that has not said hello is rejected with `error: not_registered` and is not spoken.
+
+### Unchanged
+- `house_voice.unregister_integration`.
+
 ## [4.1.0] - 2026-12-01
 
 ### Added
