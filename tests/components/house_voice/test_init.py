@@ -144,8 +144,9 @@ async def test_async_unload_entry_removes_services(mock_hass, mock_config_entry)
         result = await async_unload_entry(mock_hass, mock_config_entry)
 
     assert result is True
-    # 5 services: say, say_text, add_event, delete_event, test_event
-    assert mock_hass.services.async_remove.call_count == 8
+    # 10 services: say, say_text, add_event, delete_event, test_event, acknowledge,
+    # test_sensor, push_briefing, register_integration, unregister_integration
+    assert mock_hass.services.async_remove.call_count == 10
     assert DOMAIN not in mock_hass.data
 
 

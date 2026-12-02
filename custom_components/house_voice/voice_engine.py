@@ -126,7 +126,7 @@ class VoiceEngine:
 
     def start(self) -> None:
         """Start the background queue worker and the presence listener."""
-        self._queue_task = self.hass.loop.create_task(self._queue_worker())
+        self._queue_task = self.hass.async_create_background_task(self._queue_worker(), "house_voice_queue_worker")
         if self.habits is not None:
             self._unsub_presence = self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_state_changed)
 
@@ -199,7 +199,7 @@ class VoiceEngine:
                 )
             else:
                 _LOGGER.warning("House Voice: queue worker was not running – restarting")
-            self._queue_task = self.hass.loop.create_task(self._queue_worker())
+            self._queue_task = self.hass.async_create_background_task(self._queue_worker(), "house_voice_queue_worker")
 
     # ── Public API ─────────────────────────────────────────────────────────────
 

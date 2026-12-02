@@ -61,7 +61,21 @@ def mock_hass():
     # Provide a real event loop reference for asyncio.Queue in VoiceEngine
     import asyncio
     hass.loop = asyncio.get_event_loop()
+
+    def _background(coro, name=None, **_kwargs):
+        # Same behaviour as HA: run the coroutine as a task on the running loop.
+        return asyncio.get_running_loop().create_task(coro, name=name)
+
+    hass.async_create_background_task = MagicMock(side_effect=_background)
     return hass
+
+
+@pytest.fixture(autouse=True)
+def _stub_issue_registry():
+    """HA 2026 needs a real hass for the issue registry; tests only check our calls."""
+    with patch("homeassistant.helpers.issue_registry.async_create_issue"), \
+         patch("homeassistant.helpers.issue_registry.async_delete_issue"):
+        yield
 
 
 @pytest.fixture
@@ -116,7 +130,7 @@ def mock_entry(mock_hass):
     entry in production.
     """
     entry = MagicMock()
-    entry.options = {}
+    entry.options = {"speakers": ["media_player.kokken", "media_player.stue"]}
     entry.runtime_data = None
     mock_hass.config_entries.async_entries = MagicMock(return_value=[entry])
     return entry
@@ -157,7 +171,10 @@ def mock_engine(mock_hass, mock_storage, mock_groups, mock_conditions, mock_entr
         conditions=mock_conditions,
         engine=engine,
     )
-    return engine
+    yield engine
+    task = engine._queue_task
+    if task is not None and not task.done():
+        task.cancel()
 
 
 @pytest.fixture

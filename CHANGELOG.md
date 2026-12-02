@@ -19,6 +19,7 @@ Contract v2.1, section 10. Replaces the 4.1.0 registry design, which is describe
 - Options changes reload the integration, so the speaker list and its state tracking stay current.
 - **Panel tab "Integrationer"** shows the registry with `waiting`, `connected` or `disconnected`, and the speaker list with room and online state. Backed by the WebSocket command `house_voice/get_integrations`.
 - **Fixed:** repair issues `ultra_tts_missing` and `event_failing_<event_id>` are cleared after the next successful announcement. Before, they stayed forever.
+- **Fixed:** the queue worker is started with `hass.async_create_background_task`, so Home Assistant owns it and cancels it on shutdown. Test suite updated for Home Assistant 2026.1.0 (real issue registry stubbed, speaker list on the test entry, 10 services on unload).
 - **Removed (dead code):** the unused `speaker_control/` package, unused REST API, history database and execution status constants, unused execution storage methods (`async_update_execution`, `async_append_step_result`, `get_execution`, `async_prune_old_executions`, `list_execution_summary`) and `KINDS` in `habits.py`.
 
 ### Removed
