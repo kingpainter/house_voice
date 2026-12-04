@@ -314,7 +314,7 @@ An integration decides what to say and when. It builds a packet and calls `house
 - **Quiet hours:** a pushed packet is never spoken during quiet hours, whatever its status
 - **Away:** a packet is dropped when everyone in the presence list is `not_home`. With no presence persons selected, the house counts as occupied and a warning is logged at startup.
 - **Result:** one result per call: `spoken`, `dropped_quiet_hours`, `dropped_nobody_home` or `rejected`. Nothing is queued.
-- **State:** `sensor.house_voice_state` shows `ready`, `quiet_hours` or `away`. Quiet hours take precedence over away.
+- **State:** `sensor.house_voice_state` shows `ready`, `quiet_hours` or `away`. Quiet hours take precedence over away. Its attribute `dry_run_mode` is `true` while dry run mode is on, and `binary_sensor.house_voice_dry_run` shows the same on the integration page.
 
 Presence persons are chosen in the integration options. Unknown or unavailable states count as present.
 

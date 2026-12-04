@@ -1,3 +1,15 @@
+## [4.5.0] - 2026-12-04
+
+Contract v2.4. Dry run mode is visible to integrations and on the integration page.
+
+### Added
+- **`dry_run_mode` attribute** on `sensor.house_voice_state`. `true` while the dry run mode option is on, so an integration such as Indeklima can see test mode before it pushes.
+- **`binary_sensor.house_voice_dry_run`** ("House Voice Dry Run"). On while the dry run mode option is on. It is listed with the entities on the integration page.
+- Tests for the attribute and the binary sensor (`tests/components/house_voice/test_dry_run_state.py`). Not yet run in Home Assistant CI.
+
+### Changed
+- Version 4.5.0 in `manifest.json`, `const.py`, and the changed Python files.
+
 ## [4.4.1] - 2026-12-04
 
 Version markers aligned. No functional change.

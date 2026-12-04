@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.5.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -60,7 +60,7 @@ from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 
 @dataclass

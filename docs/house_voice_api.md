@@ -1,6 +1,6 @@
 # House Voice API — Contract v2.4 (briefing)
 
-Status: v2.4 adds the dry run mode option on the integration page and the activity sensor (2026-12-04). v2.3 adds `dry_run` to the briefing push. v2.2 is the agreed design. v2.1 (hello and status) is implemented in House Voice 4.2.1. The speaker list is implemented in 4.2.1. Dry run and the activity log are implemented in 4.4.0. Nothing in v2.4 is tested in Home Assistant yet. Names and fields are fixed for v1.
+Status: v2.4 adds the dry run mode option on the integration page and the activity sensor (2026-12-04). In 4.5.0 the dry run mode is also shown on `sensor.house_voice_state` (attribute `dry_run_mode`) and on `binary_sensor.house_voice_dry_run`. v2.3 adds `dry_run` to the briefing push. v2.2 is the agreed design. v2.1 (hello and status) is implemented in House Voice 4.2.1. The speaker list is implemented in 4.2.1. Dry run and the activity log are implemented in 4.4.0. Nothing in v2.4 is tested in Home Assistant yet. Names and fields are fixed for v1.
 
 Scope: this contract covers **briefing** (what integrations send), the **hello** (how integrations register), and the **speaker list** (what House Voice offers). Events (`say`, `say_text`, and the rest) are **not** in this contract. See `house_voice_events_vejledning.md`.
 
@@ -173,6 +173,7 @@ Integrations may read this state before sending. They must not rely on it for co
 | `interval` | `600` | Seconds between hellos. Default 600. Range 30–600. Set in the options. |
 | `rules` | see below | Current quiet hours and presence rules. |
 | `speakers` | see section 6.4 | The speakers House Voice may use, with room and online state. |
+| `dry_run_mode` | `false` | `true` while the dry run mode option is on. Every briefing push then returns `dry_run`. Added in 4.5.0. Also shown on `binary_sensor.house_voice_dry_run`. |
 
 Example of `rules`:
 
@@ -349,7 +350,7 @@ Report correct values and units. On error, report unavailable, never a false num
 | 11 | Speaker groups | Not in v1. |
 | 12 | Tags | Not in v1. The room comes from the Home Assistant area. |
 | 13 | Dry run | Optional `dry_run` on each push, default `false`, in the contract. Returns `dry_run`, never `spoken`, so an integration cannot mistake a test for a played message. |
-| 14 | Dry run mode option | A switch on the integration page, default off. Applies to briefing pushes only, not to events. While on, every briefing push returns `dry_run`. Shown as `dry_run_mode` in the options. |
+| 14 | Dry run mode option | A switch on the integration page, default off. Applies to briefing pushes only, not to events. While on, every briefing push returns `dry_run`. Shown as `dry_run_mode` in the options, on `sensor.house_voice_state` as the attribute `dry_run_mode`, and on `binary_sensor.house_voice_dry_run`. |
 | 15 | Activity log | Kept in Home Assistant storage, not in memory. One entry per briefing or event attempt. Entries from earlier months are removed at the start of each month. Shown on `sensor.house_voice_today` (section 6.5). |
 
 ---

@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.5.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py).
@@ -17,7 +17,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS
+from .const import CONF_DRY_RUN_MODE, CONF_PRESENCE_PERSONS, CONF_SPEAKERS
 from .registry import REGISTRY_CONTRACT
 from .terms import interval_seconds, rules
 
@@ -35,6 +35,11 @@ async def async_setup_entry(
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
     async_add_entities([sensor, state_sensor])
+
+
+def dry_run_mode(options: dict[str, object]) -> bool:
+    """Whether the dry run mode option is on. While on, briefing pushes are checked but not spoken."""
+    return bool(options.get(CONF_DRY_RUN_MODE, False))
 
 
 def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, object]]:
@@ -143,6 +148,7 @@ class HouseVoiceStateSensor(SensorEntity):
             "interval": interval_seconds(self._entry.options),
             "rules": rules(self._entry.options),
             "speakers": speaker_rows(self._hass, list(self._entry.options.get(CONF_SPEAKERS) or [])),
+            "dry_run_mode": dry_run_mode(self._entry.options),
         }
 
     async def async_added_to_hass(self) -> None:
