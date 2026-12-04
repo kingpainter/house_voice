@@ -229,7 +229,7 @@ test_sensor:
 
 push_briefing:
   name: Push briefing
-  description: Speak a packet pushed by an integration. Dropped during quiet hours or when nobody is home. Returns one result (spoken, dropped_quiet_hours, dropped_nobody_home or rejected).
+  description: Speak a packet pushed by an integration. Dropped during quiet hours or when nobody is home. Returns one result (spoken, dry_run, dropped_quiet_hours, dropped_nobody_home or rejected).
   fields:
     packet:
       name: Packet
@@ -244,6 +244,13 @@ push_briefing:
       selector:
         text:
           multiple: true
+    dry_run:
+      name: Dry run
+      description: Check the packet and the house rules without speaking. Returns dry_run instead of spoken.
+      required: false
+      default: false
+      selector:
+        boolean:
 
 acknowledge:
   name: Acknowledge

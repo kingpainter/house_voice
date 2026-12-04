@@ -1,9 +1,9 @@
-# VERSION = "4.2.1"
+# VERSION = "4.4.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "4.2.1"
+VERSION = "4.4.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -12,6 +12,7 @@ STORAGE_GROUPS_KEY      = "house_voice_groups"
 STORAGE_CONDITIONS_KEY  = "house_voice_conditions"
 STORAGE_HABITS_KEY      = "house_voice_habits"
 STORAGE_INTEGRATIONS_KEY = "house_voice_integrations"
+STORAGE_ACTIVITY_KEY    = "house_voice_activity"
 
 # Services
 SERVICE_SAY       = "say"
@@ -45,6 +46,7 @@ CONF_TTS_ENTITY    = "tts_entity"
 CONF_PRESENCE_PERSONS = "presence_persons"
 CONF_SPEAKERS = "speakers"
 CONF_INTERVAL_SECONDS = "interval_seconds"
+CONF_DRY_RUN_MODE = "dry_run_mode"
 
 # Defaults
 DEFAULT_QUIET_START = 22
@@ -74,6 +76,7 @@ TTS_DUCK_FACTOR: dict[str, float] = {
 SPAM_FILTER_SECONDS = 30                        # minimum seconds between repeat events
 SPAM_CLEANUP_AGE = 3600                         # cleanup _last_spoken entries older than this
 HISTORY_MAX_ENTRIES = 50                        # max in-memory history log size
+ACTIVITY_LIST_MAX = 50                          # newest activity entries shown on the sensor
 
 
 # ── Bus events (public API, see docs/api/events.md) ─────────────────────────

@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration that centralizes all text-to-speech (TTS) output in your home. Instead of calling media players directly in automations, you define named voice events and trigger them with a single service call.
 
-**Version:** 4.2.1 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
+**Version:** 4.4.0 | **Platform:** Home Assistant | **Setup:** UI only (no YAML) | **Quality:** 🥈 Silver
 
 ---
 
@@ -170,6 +170,8 @@ data:
       - status: ok
         text: Alt andet er normalt
 ```
+
+Add `dry_run: true` to test a push without speaking. House Voice checks the packet, quiet hours, presence and speakers, then returns `dry_run` with the text. Nothing is spoken, counted or marked as sent.
 
 ### `house_voice.acknowledge`
 Stop a repeating event.

@@ -21,7 +21,8 @@
           "tts_entity": "TTS entity ID (e.g. tts.home_assistant_cloud)",
           "presence_persons": "People who count as home (person entities). Pushes are dropped when all of them are away. Leave empty to never drop for absence.",
           "interval_seconds": "Interval in seconds between hellos (30–600). Default 600. An integration is connected while it has had contact within two intervals.",
-          "speakers": "Speakers House Voice may use for briefings, say and say_text. Only these media players are used."
+          "speakers": "Speakers House Voice may use for briefings, say and say_text. Only these media players are used.",
+          "dry_run_mode": "Dry run mode: check briefings without speaking. While on, every briefing push returns dry_run. Events are not affected."
         }
       }
     }
@@ -98,6 +99,10 @@
         "speakers": {
           "name": "Speakers",
           "description": "One or more media_player entity IDs or group references (prefix with 'group:')."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Check the packet and the house rules without speaking. Returns dry_run instead of spoken."
         }
       }
     },

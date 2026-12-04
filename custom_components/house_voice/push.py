@@ -1,4 +1,4 @@
-# VERSION = "4.2.1"
+# VERSION = "4.3.0"
 # File: push.py
 # Description: Push briefings. Packet validation, the house-state gate (quiet hours and
 #              presence) and the text composed from a packet. Pure helpers with no
@@ -19,6 +19,7 @@ RESULT_SPOKEN = "spoken"
 RESULT_DROPPED_QUIET = "dropped_quiet_hours"
 RESULT_DROPPED_AWAY = "dropped_nobody_home"
 RESULT_REJECTED = "rejected"
+RESULT_DRY_RUN = "dry_run"
 
 STATE_READY = "ready"
 STATE_QUIET = "quiet_hours"

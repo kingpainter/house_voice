@@ -33,12 +33,12 @@ async def async_get_config_entry_diagnostics(
     runtime = getattr(entry, "runtime_data", None)
     storage = getattr(runtime, "storage", None)
     groups  = getattr(runtime, "groups", None)
-    sensor  = getattr(runtime, "sensor", None)
+    activity = getattr(runtime, "activity", None)
     engine  = getattr(runtime, "engine", None)
 
     event_ids   = list(storage.data.keys()) if storage else []
     group_ids   = list(groups.data.keys())  if groups  else []
-    sensor_today = sensor._count if sensor else 0
+    activity_today = activity.summary(dt_util.now()) if activity else None
     history_count = len(engine.get_history()) if engine else 0
 
     quiet_start = int(entry.options.get(CONF_QUIET_START, DEFAULT_QUIET_START))
@@ -59,7 +59,7 @@ async def async_get_config_entry_diagnostics(
         "event_ids":          event_ids,
         "groups_count":       len(group_ids),
         "group_ids":          group_ids,
-        "sensor_today":       sensor_today,
+        "activity_today":     activity_today,
         "history_count":      history_count,
         "quiet_hours_start":  quiet_start,
         "quiet_hours_end":    quiet_end,

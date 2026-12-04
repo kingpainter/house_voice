@@ -35,6 +35,7 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_DRY_RUN_MODE,
     CONF_SPEAKERS,
     CONF_PRESENCE_PERSONS,
     CONF_QUIET_END,
@@ -50,9 +51,11 @@ from .const import (
     SPAM_CLEANUP_AGE,
     HISTORY_MAX_ENTRIES,
 )
+from .activity import classify
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
 from .registry import unlisted
 from .push import (
+    RESULT_DRY_RUN,
     RESULT_DROPPED_AWAY,
     RESULT_DROPPED_QUIET,
     RESULT_REJECTED,
@@ -311,7 +314,6 @@ class VoiceEngine:
         )
 
         self._log_history(event_id, message, "spoken")
-        self._increment_sensor()
         if event.get("repeat_until_ack") and not repeat:
             self._begin_repeat(event_id, event)
 
@@ -367,14 +369,18 @@ class VoiceEngine:
         )
 
         self._log_history("say_text", message, "spoken")
-        self._increment_sensor()
 
-    async def push_briefing(self, packet: Any, speakers: list[str]) -> dict[str, Any]:
+    async def push_briefing(
+        self, packet: Any, speakers: list[str], dry_run: bool = False
+    ) -> dict[str, Any]:
         """Speak a push packet from an integration, if the house allows it.
 
         The integration decides what to say. House Voice only checks quiet hours and
         presence. The packet's items are spoken as one text, alarm first, and the text
         is never translated or rewritten. Returns exactly one result.
+
+        With dry_run, the packet and the house rules are checked, but nothing is spoken,
+        counted or marked as sent. The result is dry_run and the text is returned.
         """
         try:
             clean = validate_packet(packet)
@@ -415,6 +421,11 @@ class VoiceEngine:
             "House Voice: push from '%s' (lang %s), %d item(s)",
             source, clean.get("lang") or "-", len(clean["items"]),
         )
+        if dry_run or self._dry_run_mode():
+            _LOGGER.info("House Voice: dry run push from '%s', not spoken", source)
+            self._log_history(history_id, message, "dry_run")
+            return {"result": RESULT_DRY_RUN, "source": source, "text": message}
+
         await self._enqueue(
             event_id=history_id,
             message=message,
@@ -423,8 +434,13 @@ class VoiceEngine:
             priority=DEFAULT_PRIORITY,
         )
         self._log_history(history_id, message, "spoken")
-        self._increment_sensor()
         return {"result": RESULT_SPOKEN, "source": source}
+
+    def _dry_run_mode(self) -> bool:
+        """The dry run option on the integration page. On: briefings are checked, never spoken."""
+        if not self.entry:
+            return False
+        return bool(self.entry.options.get(CONF_DRY_RUN_MODE, False))
 
     def _allowed_speakers(self) -> list[str]:
         """The global speaker list from the options: the only speakers House Voice may use."""
@@ -767,6 +783,13 @@ class VoiceEngine:
         
         # Keep in-memory history for fast access
         self._history.append(history_entry)
+
+        # Count the attempt in the activity log (briefings and events, kept in storage)
+        activity = getattr(getattr(self.entry, "runtime_data", None), "activity", None)
+        classified = classify(event_id, status)
+        if activity is not None and classified is not None:
+            kind, source, result = classified
+            activity.record(kind, source, result, dt_util.now())
         
         if status.startswith("blocked_"):
             self._fire(
@@ -789,24 +812,6 @@ class VoiceEngine:
                 )
         except Exception as err:
             _LOGGER.warning("House Voice: failed to persist history: %s", err)
-
-    def _increment_sensor(self) -> None:
-        """Increment the statistics sensor. Silently ignored on failure."""
-        try:
-            runtime_data = getattr(self.entry, "runtime_data", None)
-            if runtime_data is None:
-                return
-            
-            sensor = getattr(runtime_data, "sensor", None)
-            if sensor is None:
-                return
-            
-            sensor.increment()
-        except (AttributeError, TypeError) as err:
-            _LOGGER.warning("House Voice: Failed to increment sensor: %s", err)
-        except Exception:  # Unexpected error – log but don't fail
-            _LOGGER.exception("House Voice: Unexpected error incrementing sensor")
-
 
     # Sprint 6: Conditional step execution
     async def _evaluate_condition(self, condition: dict) -> bool:

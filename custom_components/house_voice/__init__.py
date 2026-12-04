@@ -28,6 +28,7 @@ from .const import (
     SERVICE_TEST,
     VERSION,
 )
+from .activity import HouseVoiceActivity
 from .groups import HouseVoiceGroups
 from .panel import async_register_panel, async_unregister_panel
 from .storage import HouseVoiceConditions, HouseVoiceHabits, HouseVoiceIntegrations, HouseVoiceStorage, HouseVoiceExecutionHistory
@@ -86,6 +87,8 @@ class HouseVoiceRuntimeData:
     integrations: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Integrations that have had contact since House Voice started (not stored: after a restart they are waiting)
     contacted: set[str] = field(default_factory=set)
+    # Activity log of briefings and events, kept in storage (activity.py)
+    activity: Any | None = None
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -102,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     habits      = HouseVoiceHabits(hass)
     execution_history = HouseVoiceExecutionHistory(hass)  # Sprint 6
     integrations_store = HouseVoiceIntegrations(hass)
+    activity = HouseVoiceActivity(hass)
 
     try:
         await storage.async_load()
@@ -110,6 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await habits.async_load()
         await execution_history.async_load()  # Sprint 6
         await integrations_store.async_load()
+        await activity.async_load()
     except Exception as err:
         raise ConfigEntryNotReady(
             f"House Voice: failed to load storage: {err}"
@@ -133,6 +138,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         habits=habits,
         integrations_store=integrations_store,
         integrations=integrations_store.data,
+        activity=activity,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -292,7 +298,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def handle_push_briefing(call) -> dict:
         """Handle house_voice.push_briefing – speak a packet from a registered integration.
 
-        Returns one result: spoken, dropped_quiet_hours, dropped_nobody_home or rejected.
+        Returns one result: spoken, dry_run, dropped_quiet_hours, dropped_nobody_home or rejected.
         A push from a source that has not said hello is rejected with not_registered.
         Every answered push is contact, whatever its result.
         """
@@ -302,7 +308,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not isinstance(source, str) or source not in runtime.integrations:
             return {"result": RESULT_REJECTED, "source": source, "error": "not_registered"}
 
-        result = await engine.push_briefing(packet, call.data["speakers"])
+        result = await engine.push_briefing(packet, call.data["speakers"], call.data["dry_run"])
         touch(runtime.integrations, source, dt_util.utcnow())
         runtime.contacted.add(source)
         if result.get("result") == RESULT_SPOKEN:
@@ -315,6 +321,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         schema=vol.Schema({
             vol.Required("packet"): dict,
             vol.Required("speakers"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("dry_run", default=False): cv.boolean,
         }),
         supports_response=SupportsResponse.ONLY,
     )

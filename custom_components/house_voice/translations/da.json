@@ -21,7 +21,8 @@
           "tts_entity": "TTS entity ID (fx tts.home_assistant_cloud)",
           "presence_persons": "Personer der tæller som hjemme (person-entiteter). Push droppes, når alle er væk. Lad stå tomt for aldrig at droppe pga. fravær.",
           "interval_seconds": "Interval i sekunder mellem hilsner (30–600). Standard 600. En integration er forbundet, så længe den har haft kontakt inden for to intervaller.",
-          "speakers": "Højtalere House Voice må bruge til briefings, say og say_text. Kun disse media players bruges."
+          "speakers": "Højtalere House Voice må bruge til briefings, say og say_text. Kun disse media players bruges.",
+          "dry_run_mode": "Tør kørsel: tjek briefinger uden at tale. Når den er tændt, returnerer hvert briefing-push dry_run. Events påvirkes ikke."
         }
       }
     }
@@ -98,6 +99,10 @@
         "speakers": {
           "name": "Højttalere",
           "description": "En eller flere media_player entity ID'er eller gruppe-referencer (prefix med 'group:')."
+        },
+        "dry_run": {
+          "name": "Tør kørsel",
+          "description": "Tjek pakken og husreglerne uden at tale. Returnerer dry_run i stedet for spoken."
         }
       }
     },

@@ -22,6 +22,7 @@ except ImportError:
 from .registry import DEFAULT_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS
 
 from .const import (
+    CONF_DRY_RUN_MODE,
     CONF_INTERVAL_SECONDS,
     CONF_PRESENCE_PERSONS,
     CONF_SPEAKERS,
@@ -88,6 +89,7 @@ class HouseVoiceOptionsFlow(OptionsFlow):
         current_persons = list(self._config_entry.options.get(CONF_PRESENCE_PERSONS, []))
         current_speakers = list(self._config_entry.options.get(CONF_SPEAKERS, []))
         current_interval = int(self._config_entry.options.get(CONF_INTERVAL_SECONDS, DEFAULT_INTERVAL_SECONDS))
+        current_dry_run = bool(self._config_entry.options.get(CONF_DRY_RUN_MODE, False))
 
         return self.async_show_form(
             step_id="init",
@@ -108,6 +110,7 @@ class HouseVoiceOptionsFlow(OptionsFlow):
                 vol.Required(CONF_INTERVAL_SECONDS, default=current_interval): vol.All(
                     int, vol.Range(min=MIN_INTERVAL_SECONDS, max=MAX_INTERVAL_SECONDS)
                 ),
+                vol.Optional(CONF_DRY_RUN_MODE, default=current_dry_run): selector.BooleanSelector(),
             }),
             description_placeholders={
                 "quiet_start": str(current_start),

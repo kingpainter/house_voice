@@ -9,13 +9,13 @@ from custom_components.house_voice import HouseVoiceRuntimeData
 
 @pytest.mark.asyncio
 async def test_diagnostics_returns_correct_fields(mock_hass, mock_storage, sample_event):
-    """Diagnostics returns version, event_ids, events_count, sensor_today, quiet_hours."""
+    """Diagnostics returns version, event_ids, events_count, activity_today, quiet_hours."""
     from custom_components.house_voice.diagnostics import async_get_config_entry_diagnostics
 
     mock_storage.data = {"ev1": sample_event, "ev2": sample_event}
 
-    sensor = MagicMock()
-    sensor._count = 5
+    activity = MagicMock()
+    activity.summary.return_value = {"count": 5}
 
     entry = MagicMock()
     entry.options = {}
@@ -24,7 +24,7 @@ async def test_diagnostics_returns_correct_fields(mock_hass, mock_storage, sampl
         groups=MagicMock(),
         conditions=MagicMock(),
         engine=MagicMock(),
-        sensor=sensor,
+        activity=activity,
         execution_history=MagicMock(),)
 
     with patch("custom_components.house_voice.diagnostics.dt_util") as mock_dt, \
@@ -36,7 +36,7 @@ async def test_diagnostics_returns_correct_fields(mock_hass, mock_storage, sampl
     assert result["version"] == VERSION
     assert result["events_count"] == 2
     assert set(result["event_ids"]) == {"ev1", "ev2"}
-    assert result["sensor_today"] == 5
+    assert result["activity_today"]["count"] == 5
     assert result["quiet_hours_active"] is False
 
 
@@ -85,7 +85,7 @@ async def test_diagnostics_handles_missing_storage(mock_hass):
 
     assert result["events_count"] == 0
     assert result["event_ids"] == []
-    assert result["sensor_today"] == 0
+    assert result["activity_today"] is None
 
 
 @pytest.mark.asyncio
@@ -108,4 +108,4 @@ async def test_diagnostics_handles_missing_sensor(mock_hass, mock_storage):
         mock_dt.now.return_value = MagicMock(hour=10)
         result = await async_get_config_entry_diagnostics(mock_hass, entry)
 
-    assert result["sensor_today"] == 0
+    assert result["activity_today"] is None

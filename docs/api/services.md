@@ -91,8 +91,9 @@ En integration sender en færdig pakke. House Voice oversætter ikke og gemmer i
 |-------|------|----------|-------|
 | `packet` | object | Yes | `{version: 1, source, lang?, items: [{status: alarm\|warn\|ok, text}]}`. `lang` logges kun |
 | `speakers` | list | Yes | Mindst én højttaler eller gruppe |
+| `dry_run` | bool | No | Standard `false`. Tjekker pakke, regler og højttalere, men taler, tæller og markerer intet. Returnerer `dry_run` og `text` |
 
-Tjenesten returnerer ét resultat pr. kald: `spoken`, `dropped_quiet_hours`, `dropped_nobody_home` eller `rejected` (med en `error`-tekst). Der er ingen kø.
+Tjenesten returnerer ét resultat pr. kald: `spoken`, `dry_run`, `dropped_quiet_hours`, `dropped_nobody_home` eller `rejected` (med en `error`-tekst). Der er ingen kø.
 
 ---
 

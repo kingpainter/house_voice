@@ -1,6 +1,7 @@
-# VERSION = "4.2.1"
+# VERSION = "4.4.0"
 # File: sensor.py
-# Description: Statistics sensor for House Voice Manager – counts TTS messages today
+# Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
+#              today, from the activity log in storage (activity.py).
 #              v3.3.1: registers itself on entry.runtime_data instead of hass.data[DOMAIN].
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS
 from .registry import REGISTRY_CONTRACT
@@ -28,7 +30,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up House Voice sensor from config entry."""
-    sensor = HouseVoiceTodaySensor()
+    sensor = HouseVoiceTodaySensor(entry.runtime_data.activity)
     state_sensor = HouseVoiceStateSensor(hass, entry)
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
@@ -61,28 +63,48 @@ def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, o
 
 
 class HouseVoiceTodaySensor(SensorEntity):
-    """Sensor that counts how many TTS messages have been spoken today."""
+    """Counts the briefings and events House Voice tried to speak today.
+
+    The state is today's total. The attributes split it by kind and by integration or
+    event, and list the newest entries with their time and result. The counts come from
+    the activity log in storage, so they survive a restart.
+    """
 
     _attr_name = "House Voice Today"
     _attr_unique_id = "house_voice_today"
     _attr_icon = "mdi:counter"
     _attr_native_unit_of_measurement = "messages"
+    _attr_should_poll = False
 
-    def __init__(self) -> None:
-        self._count: int = 0
-        self._today: date = date.today()
+    def __init__(self, activity) -> None:
+        self._activity = activity
 
     @property
     def native_value(self) -> int:
-        return self._count
+        """Today's total, briefings and events together."""
+        return self._activity.summary(dt_util.now())["count"]
 
-    def increment(self) -> None:
-        """Increment counter – resets automatically if date has changed."""
-        today = date.today()
-        if today != self._today:
-            self._count = 0
-            self._today = today
-        self._count += 1
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Today's breakdown and the newest entries."""
+        return self._activity.summary(dt_util.now())
+
+    async def async_added_to_hass(self) -> None:
+        """Update on every record, and at midnight when the day changes."""
+        self.async_on_remove(self._activity.add_listener(self._on_change))
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._on_midnight, hour=0, minute=0, second=0)
+        )
+
+    @callback
+    def _on_change(self) -> None:
+        """A briefing or event was recorded."""
+        self.async_write_ha_state()
+
+    @callback
+    def _on_midnight(self, now) -> None:
+        """A new day: drop entries from earlier months, then show the new day's counts."""
+        self._activity.prune(dt_util.now())
         self.async_write_ha_state()
 
 

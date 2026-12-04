@@ -1,3 +1,24 @@
+## [4.4.0] - 2026-12-04
+
+Contract v2.4. Dry run mode and an activity log.
+
+### Added
+- **Dry run mode** on the integration page (options). When on, every briefing push is checked but not spoken, and returns `dry_run`. Off by default. Events are not affected.
+- **Activity log** (`activity.py`) in Home Assistant storage. One entry for every briefing or event that was spoken, dry-run, dropped or blocked: time, kind, source and result. It survives a restart and is cleared at the start of each month.
+- **`sensor.house_voice_today`** now counts briefings and events together. Its attributes give `briefings`, `events`, `by_source`, `by_result`, `entries` (newest 50 of today) and `this_month`.
+
+### Changed
+- The in-memory daily counter is replaced by the activity log, so the count survives a restart.
+- Diagnostics show `activity_today` instead of `sensor_today`.
+
+## [4.3.0] - 2026-12-02
+
+Contract v2.3, section 3.3 and 5. Dry run for briefing pushes.
+
+### Added
+- **Dry run** on `house_voice.push_briefing`: optional `dry_run` (default `false`). The packet, quiet hours, presence and speakers are checked, but nothing is spoken, counted or marked as sent. The result is `dry_run`, with the `text` that would have been spoken.
+- Dry-run pushes are logged in the history with status `dry_run`.
+
 ## [4.2.1] - 2026-12-02
 
 Contract v2.1, section 10. Replaces the 4.1.0 registry design, which is described below as history.
