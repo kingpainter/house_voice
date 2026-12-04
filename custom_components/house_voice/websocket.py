@@ -1,4 +1,4 @@
-# VERSION = "4.4.0"
+# VERSION = "4.4.1"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,

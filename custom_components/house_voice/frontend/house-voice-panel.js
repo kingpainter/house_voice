@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.4.0";
+    this._version       = "4.4.1";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};

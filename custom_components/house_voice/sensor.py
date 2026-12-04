@@ -1,4 +1,4 @@
-# VERSION = "4.4.0"
+# VERSION = "4.4.1"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py).

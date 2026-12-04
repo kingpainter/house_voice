@@ -1,3 +1,10 @@
+## [4.4.1] - 2026-12-04
+
+Version markers aligned. No functional change.
+
+### Changed
+- Version markers in Python and frontend files, and the panel header, now show 4.4.1. They still showed 4.2.1.
+
 ## [4.4.0] - 2026-12-04
 
 Contract v2.4. Dry run mode and an activity log.

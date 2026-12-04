@@ -1,4 +1,4 @@
-# VERSION = "4.4.0"
+# VERSION = "4.4.1"
 # File: storage.py
 # Description: HA Storage API wrapper for House Voice Manager.
 #              Persists voice events, groups and conditions.
