@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.6.0"
 # File: activity.py
 # Description: Activity log for House Voice. One entry for every briefing or event that
 #              was spoken, dropped, blocked or dry-run. Kept in Home Assistant storage, so it
@@ -15,7 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import ACTIVITY_LIST_MAX, STORAGE_ACTIVITY_KEY, STORAGE_VERSION
+from .const import (
+    ACTIVITY_ITEMS_MAX,
+    ACTIVITY_LIST_MAX,
+    ACTIVITY_TEXT_MAX,
+    ACTIVITY_TODAY_MAX,
+    STORAGE_ACTIVITY_KEY,
+    STORAGE_VERSION,
+)
 
 KIND_BRIEFING = "briefing"
 KIND_EVENT = "event"
@@ -48,6 +55,37 @@ def classify(event_id: str, status: str) -> tuple[str, str, str] | None:
     return KIND_EVENT, event_id, status
 
 
+def clip_text(text: str) -> str:
+    """The text as stored: stripped and cut to ACTIVITY_TEXT_MAX characters."""
+    return str(text or "").strip()[:ACTIVITY_TEXT_MAX]
+
+
+def clip_items(items: list[dict[str, Any]] | None) -> list[dict[str, str]]:
+    """Briefing items as stored: status and text, at most ACTIVITY_ITEMS_MAX items."""
+    if not items:
+        return []
+    return [
+        {"status": str(item.get("status", "")), "text": clip_text(item.get("text", ""))}
+        for item in items[:ACTIVITY_ITEMS_MAX]
+    ]
+
+
+def today_entries(entries: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
+    """Today's full entries, newest first, with text and items (old entries get empty ones)."""
+    todays = [e for e in entries if e["date"] == today]
+    return [
+        {
+            "time": e["time"],
+            "kind": e["kind"],
+            "source": e["source"],
+            "result": e["result"],
+            "text": e.get("text", ""),
+            "items": e.get("items", []),
+        }
+        for e in reversed(todays)
+    ][:ACTIVITY_TODAY_MAX]
+
+
 def _month_of(time_iso: str) -> str:
     """The year and month of an ISO timestamp, in the local time it was written in."""
     return time_iso[:7]
@@ -71,6 +109,7 @@ def summary(entries: list[dict[str, Any]], today: str, month: str) -> dict[str, 
             for e in newest_first[:ACTIVITY_LIST_MAX]
         ],
         "this_month": sum(1 for e in entries if _month_of(e["time"]) == month),
+        "last_spoken": max((e["time"] for e in todays if e["result"] == "spoken"), default=None),
     }
 
 
@@ -104,8 +143,16 @@ class HouseVoiceActivity:
 
         return remove
 
-    def record(self, kind: str, source: str, result: str, when: datetime) -> None:
-        """Add one entry for a briefing or an event."""
+    def record(
+        self,
+        kind: str,
+        source: str,
+        result: str,
+        when: datetime,
+        text: str = "",
+        items: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """Add one entry for a briefing or an event, with its text (cut) and items."""
         self.prune(when)
         self.data["entries"].append({
             "time": when.isoformat(),
@@ -113,6 +160,8 @@ class HouseVoiceActivity:
             "kind": kind,
             "source": source,
             "result": result,
+            "text": clip_text(text),
+            "items": clip_items(items),
         })
         self._save()
         self._notify()
@@ -126,6 +175,10 @@ class HouseVoiceActivity:
             self.data["entries"] = kept
             self._save()
             self._notify()
+
+    def today(self, when: datetime) -> list[dict[str, Any]]:
+        """Today's entries with their text, newest first."""
+        return today_entries(self.data["entries"], today=when.strftime("%Y-%m-%d"))
 
     def summary(self, when: datetime) -> dict[str, Any]:
         """Counts and the newest entries for the day and month of `when`."""

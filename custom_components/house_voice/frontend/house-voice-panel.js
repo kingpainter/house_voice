@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 3.21.1
+// Version: 4.6.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,13 +125,14 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.4.1";
+    this._version       = "4.6.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
     this._conditions    = {};      // { id: { label, entity_id, state } }
     this._players       = [];
     this._history       = [];
+    this._activityToday = [];   // today's briefings and events with text (house_voice/get_activity_today)
     this._integrations  = [];   // registry rows with status
     this._speakers      = [];   // speakers House Voice may use
     this._interval      = 600;
@@ -154,20 +155,16 @@ class HouseVoicePanel extends HTMLElement {
     this._lastRenderKey = null;  // for render memoization   // global loading state for WS calls
     this._errors        = {};      // { fieldName: 'error message' }
     this._dialog        = null;    // { type: 'name'|..., data: {...} }
-    this._execHistory   = [];      // [ { id, started, status, duration_seconds, steps } ]
-    this._historyFilters = {
-      status: null,
-      startDate: null,
-      endDate: null,
-      searchText: ""
-    };
-    this._selectedExecDetail = null;  // for expanded view
+    this._hq            = "";      // history tab: search text, kept across re-renders
+    this._hs            = "";      // history tab: status filter
   }
 
   set hass(h) {
     const first = !this._hass;
+    const prevToday = this._hass?.states?.["sensor.house_voice_today"]?.state;
     this._hass = h;
     if (first) this._load();
+    else if (h.states?.["sensor.house_voice_today"]?.state !== prevToday) this._refreshToday();
   }
 
   connectedCallback() { this._render(); }
@@ -184,7 +181,6 @@ class HouseVoicePanel extends HTMLElement {
     this._loading = true; this._updateUI();
     try {
       await Promise.all([
-        this._loadExecutionHistory(),
         this._loadEvents(),
         this._loadGroups(),
         this._loadConditions(),
@@ -192,6 +188,7 @@ class HouseVoicePanel extends HTMLElement {
         this._loadHistory(),
         this._loadPending(),
         this._loadIntegrations(),
+        this._loadActivityToday(),
       ]);
     } finally {
       this._loading = false;
@@ -233,6 +230,122 @@ class HouseVoicePanel extends HTMLElement {
       const res = await this._hass.callWS({ type: "house_voice/get_history" });
       this._history = res.history || [];
     } catch (e) { console.error("House Voice: load history", e); this._history = []; }
+  }
+
+  async _loadActivityToday() {
+    try {
+      const res = await this._hass.callWS({ type: "house_voice/get_activity_today" });
+      this._activityToday = res.entries || [];
+    } catch (e) { console.error("House Voice: load activity today", e); this._activityToday = []; }
+  }
+
+  async _refreshToday() {
+    await Promise.all([this._loadActivityToday(), this._loadHistory()]);
+    if (this._tab === "today" || this._tab === "history") this._render();
+  }
+
+  // ── Today tab ──────────────────────────────────────────────────────────────
+
+  _todayCss() {
+    return `
+      .today-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px; align-items: start; }
+      @media (max-width: 700px) { .today-grid { grid-template-columns: 1fr; } }
+      .today-col { background: var(--bg2); border: 1px solid var(--div); border-radius: 12px; padding: 14px; min-width: 0; }
+      .today-col-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; }
+      .today-count { font-size: 11px; font-weight: 600; color: var(--sub); background: var(--accent-glow); padding: 1px 8px; border-radius: 10px; }
+      .today-empty { font-size: 13px; color: var(--sub); padding: 12px 0; }
+      .today-group { margin-bottom: 14px; }
+      .today-group-head { font-size: 12px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+      .today-row { border-top: 1px solid var(--div); padding: 8px 0; }
+      .today-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--sub); }
+      .today-time { font-family: 'DM Mono', monospace; }
+      .today-src { color: var(--text); font-weight: 600; }
+      .today-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--div); }
+      .today-badge-spoken { color: var(--accent); border-color: rgba(20,184,166,0.35); background: var(--accent-glow); }
+      .today-badge-dry { color: var(--sub); }
+      .today-badge-blocked { color: #f59e0b; border-color: rgba(245,158,11,0.35); }
+      .today-badge-rejected { color: #ef4444; border-color: rgba(239,68,68,0.35); }
+      .today-text { margin-top: 4px; font-size: 13.5px; color: var(--text); line-height: 1.5; }
+      .today-item { margin-top: 4px; font-size: 13.5px; color: var(--text); display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
+      .today-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--accent2); }
+      .today-item.today-warn .today-dot { background: #f59e0b; }
+      .today-item.today-alarm .today-dot { background: #ef4444; }
+    `;
+  }
+
+  _todayHTML() {
+    const entries = this._activityToday || [];
+    const events = entries.filter(e => e.kind === "event");
+    const briefings = entries.filter(e => e.kind === "briefing");
+    return `
+      <div class="today-grid">
+        <div class="today-col">
+          <h3 class="today-col-title">📋 Events <span class="today-count">${events.length}</span></h3>
+          ${events.length ? events.map(e => this._todayEventHTML(e)).join("") : `<div class="today-empty">Ingen events i dag.</div>`}
+        </div>
+        <div class="today-col">
+          <h3 class="today-col-title">📢 Briefinger <span class="today-count">${briefings.length}</span></h3>
+          ${briefings.length ? this._todayBriefingsHTML(briefings) : `<div class="today-empty">Ingen briefinger i dag.</div>`}
+        </div>
+      </div>`;
+  }
+
+  _todayEventHTML(e) {
+    return `
+      <div class="today-row">
+        <div class="today-meta">
+          <span class="today-time">${this._hhmm(e.time)}</span>
+          <span class="today-src">${this._esc(e.source)}</span>
+          ${this._resultBadge(e.result)}
+        </div>
+        ${e.text ? `<div class="today-text">${this._esc(e.text)}</div>` : ""}
+      </div>`;
+  }
+
+  _todayBriefingsHTML(list) {
+    const groups = {};
+    list.forEach(b => { (groups[b.source] = groups[b.source] || []).push(b); });
+    return Object.entries(groups).map(([source, rows]) => `
+      <div class="today-group">
+        <div class="today-group-head">${this._esc(source)} <span class="today-count">${rows.length}</span></div>
+        ${rows.map(b => this._todayBriefingRowHTML(b)).join("")}
+      </div>`).join("");
+  }
+
+  _todayBriefingRowHTML(b) {
+    const fallback = b.text ? [{ status: "ok", text: b.text }] : [];
+    const rows = (b.items && b.items.length) ? b.items : fallback;
+    return `
+      <div class="today-row">
+        <div class="today-meta">
+          <span class="today-time">${this._hhmm(b.time)}</span>
+          ${this._resultBadge(b.result)}
+        </div>
+        ${rows.map(it => {
+          const st = ["alarm", "warn", "ok"].includes(it.status) ? it.status : "ok";
+          return `<div class="today-item today-${st}"><span class="today-dot"></span><span>${this._esc(it.text)}</span></div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  _resultBadge(result) {
+    const map = {
+      spoken:                     ["Afspillet", "spoken"],
+      dry_run:                    ["Tør kørsel", "dry"],
+      blocked_quiet_hours:        ["Stille tid", "blocked"],
+      blocked_nobody_home:        ["Ingen hjemme", "blocked"],
+      blocked_spam:               ["Spam-filter", "blocked"],
+      blocked_condition:          ["Betingelse", "blocked"],
+      blocked_speaker_not_listed: ["Højttaler ikke på listen", "rejected"],
+      rejected:                   ["Afvist", "rejected"],
+    };
+    const [label, cls] = map[result] || [result, "dry"];
+    return `<span class="today-badge today-badge-${cls}">${this._esc(label)}</span>`;
+  }
+
+  _hhmm(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   }
 
   async _loadIntegrations() {
@@ -757,67 +870,81 @@ class HouseVoicePanel extends HTMLElement {
 
   // ── History tab ────────────────────────────────────────────────────────────
 
-  _historyHTML() {
-    if (!this._execHistory || !this._execHistory.length)
-      return `<div class="empty">Ingen historik endnu.<br>Afspil nogle events for at se historik her.</div>`;
+  _historyCss() {
+    return `
+      .hist-tools { display: flex; gap: 8px; padding: 12px 24px 0; flex-wrap: wrap; }
+      .hist-tools .search-input { flex: 1 1 240px; }
+      .hist-list { padding: 12px 24px 24px; display: flex; flex-direction: column; gap: 6px; }
+      .hist-row { display: grid; grid-template-columns: 150px 190px 1fr; gap: 12px; align-items: baseline; background: var(--bg2); border: 1px solid var(--div); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+      .hist-time { font-family: 'DM Mono', monospace; color: var(--sub); font-size: 12px; }
+      .hist-status { font-weight: 600; font-size: 12px; }
+      .hist-main { min-width: 0; color: var(--text); overflow-wrap: anywhere; line-height: 1.5; }
+      .hist-id { font-family: 'DM Mono', monospace; color: var(--accent); font-size: 12px; margin-right: 8px; }
+      @media (max-width: 700px) { .hist-row { grid-template-columns: 1fr; gap: 2px; } }
+    `;
+  }
 
-    const rows = this._execHistory.map(exec => {
-      const time = new Date(exec.started).toLocaleString('da-DK');
-      const duration = exec.duration_seconds ? `${Math.round(exec.duration_seconds * 100) / 100}s` : '—';
-      const statusColor = exec.status === 'completed' ? '#10b981' : exec.status === 'failed' ? '#ef4444' : '#f59e0b';
-      const statusLabel = exec.status === 'completed' ? '✓ Afsluttet' : exec.status === 'failed' ? '✕ Fejl' : '⟳ I gang';
-      
+  _historyStatusLabel(status) {
+    const map = {
+      spoken:                     ["✓ Afspillet", "#10b981"],
+      dry_run:                    ["◌ Tør kørsel", "#94a3b8"],
+      blocked_quiet_hours:        ["🌙 Stille tid", "#f59e0b"],
+      blocked_nobody_home:        ["🏠 Ingen hjemme", "#f59e0b"],
+      blocked_spam:               ["⏱ Spam-filter", "#f59e0b"],
+      blocked_condition:          ["⛔ Betingelse", "#f59e0b"],
+      blocked_speaker_not_listed: ["✕ Højttaler ikke på listen", "#ef4444"],
+      repeat_exhausted:           ["✕ Gentagelser slut", "#ef4444"],
+      acknowledged:               ["✓ Kvitteret", "#14b8a6"],
+    };
+    const [label, color] = map[status] || [status, "#94a3b8"];
+    return { label, color };
+  }
+
+  _historyHTML() {
+    const log = this._history || [];
+    if (!log.length)
+      return `<div class="empty">Ingen historik endnu.<br>Afspil nogle events for at se historik her.</div>`;
+    const statuses = [...new Set(log.map(h => h.status))];
+    const options = statuses.map(s =>
+      `<option value="${this._esc(s)}" ${s === this._hs ? "selected" : ""}>${this._esc(this._historyStatusLabel(s).label)}</option>`
+    ).join("");
+    const rows = log.map(h => {
+      const st = this._historyStatusLabel(h.status);
+      const when = new Date(h.timestamp).toLocaleString("da-DK");
+      const text = h.message ? this._esc(h.message) : `<span class="hint-inline">(ingen tekst)</span>`;
+      const key = `${h.event_id} ${h.message || ""}`.toLowerCase();
       return `
-        <div class="history-row" data-exec-id="${this._esc(exec.id)}">
-          <div class="history-time">${time}</div>
-          <div class="history-chain">Direkte</div>
-          <div class="history-status" style="color:${statusColor}">${statusLabel}</div>
-          <div class="history-duration">${duration}</div>
-          <button class="btn btn-small" data-exec-id="${this._esc(exec.id)}">Detaljer</button>
+        <div class="hist-row" data-status="${this._esc(h.status)}" data-search="${this._esc(key)}">
+          <div class="hist-time">${this._esc(when)}</div>
+          <div class="hist-status" style="color:${st.color}">${this._esc(st.label)}</div>
+          <div class="hist-main"><span class="hist-id">${this._esc(h.event_id)}</span>${text}</div>
         </div>`;
     }).join("");
+    return `
+      <div class="hist-tools">
+        <input class="search-input" id="hist-search" type="search"
+          placeholder="🔍 Søg i event ID eller tekst..." value="${this._esc(this._hq)}">
+        <select class="filter-select" id="hist-status">
+          <option value="" ${this._hs ? "" : "selected"}>Alle statuser</option>
+          ${options}
+        </select>
+      </div>
+      <div class="hist-list">${rows}</div>`;
+  }
 
-    return `<div class="history-table">${rows}</div>`;
+  _filterHistoryRows() {
+    const q = (this._hq || "").trim().toLowerCase();
+    const status = this._hs || "";
+    this.shadowRoot.querySelectorAll(".hist-row").forEach(row => {
+      const okText = !q || row.dataset.search.includes(q);
+      const okStatus = !status || row.dataset.status === status;
+      row.style.display = okText && okStatus ? "" : "none";
+    });
   }
 
 
 
-  async _loadExecutionHistory() {
-    try {
-      // Load execution history with filters (only include non-empty values for voluptuous schema)
-      const result = await this._hass.callWS({
-        type: "house_voice/query_executions",
-        ...(this._historyFilters.status && { status: this._historyFilters.status }),
-        ...(this._historyFilters.startDate && { start_date: this._historyFilters.startDate }),
-        ...(this._historyFilters.endDate && { end_date: this._historyFilters.endDate }),
-        ...(this._historyFilters.searchText && { search_text: this._historyFilters.searchText }),
-        limit: 100,
-      });
-      this._execHistory = result.executions || [];
-    } catch (e) {
-      console.error("[House Voice] Error loading execution history:", e);
-      this._execHistory = [];
-    }
-  }
 
-  async _getExecutionDetail(execId) {
-    try {
-      const result = await this._hass.callWS({
-        type: "house_voice/get_execution_detail",
-        exec_id: execId,
-      });
-      return result.execution;
-    } catch (e) {
-      console.error("[House Voice] Error loading execution detail:", e);
-      return null;
-    }
-  }
-
-  async _applyHistoryFilters() {
-    await this._loadExecutionHistory();
-    this._selectedExecDetail = null;  // Clear detail view
-    this._render();
-  }
 
   _formatTimestamp(timestamp) {
     if (!timestamp) return "–";
@@ -1199,9 +1326,10 @@ class HouseVoicePanel extends HTMLElement {
     const isGroups   = this._tab === "groups";
     const isHistory  = this._tab === "history";
     const isIntegrations = this._tab === "integrations";
+    const isToday = this._tab === "today";
 
     this.shadowRoot.innerHTML = `
-      <style>${this._css()}${this._extraCss()}
+      <style>${this._css()}${this._extraCss()}${this._todayCss()}${this._historyCss()}
 </style>
       <div class="panel">
 
@@ -1235,6 +1363,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="tab-bar">
             <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">📋 Events</button>
             <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">👥 Grupper</button>
+            <button class="tab ${isToday ? 'active' : ''}" data-tab="today">☀️ I dag</button>
             <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">🕐 Historik</button>
             <button class="tab ${isIntegrations ? 'active' : ''}" data-tab="integrations">🔌 Integrationer</button>
           </div>
@@ -1256,6 +1385,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="content-area">
             ${isEvents   ? this._pendingHTML() + this._eventListHTML() + this._condLibHTML() : ""}
             ${isGroups   ? this._groupListHTML() : ""}            ${isHistory  ? this._historyHTML()   : ""}
+            ${isToday ? this._todayHTML() : ""}
             ${isIntegrations ? this._integrationsHTML() : ""}
           </div>
         </div>
@@ -1297,58 +1427,16 @@ class HouseVoicePanel extends HTMLElement {
     root.getElementById("btn-import")?.addEventListener("click",    () => this._importEvents());
 
 
-    // History filter listeners
-    root.getElementById("history-filter-status")?.addEventListener("change", (e) => {
-      this._historyFilters.status = e.target.value || null;
+    // History tab: filter the rows on screen (no re-render, so typing keeps focus)
+    root.getElementById("hist-search")?.addEventListener("input", (e) => {
+      this._hq = e.target.value;
+      this._filterHistoryRows();
     });
-    root.getElementById("history-filter-search")?.addEventListener("input", (e) => {
-      this._historyFilters.searchText = e.target.value;
+    root.getElementById("hist-status")?.addEventListener("change", (e) => {
+      this._hs = e.target.value;
+      this._filterHistoryRows();
     });
-    root.getElementById("history-apply-filters")?.addEventListener("click", () => {
-      this._applyHistoryFilters();
-    });
-    root.getElementById("history-reset-filters")?.addEventListener("click", () => {
-      this._historyFilters = { status: null, startDate: null, endDate: null, searchText: "" };
-      this._selectedExecDetail = null;
-      this._applyHistoryFilters();
-    });
-    
-    // Execution detail row expand/collapse
-    root.querySelectorAll(".btn-expand").forEach(el => {
-      el.addEventListener("click", async (e) => {
-        const execId = e.target.dataset.execId;
-        if (this._selectedExecDetail === execId) {
-          this._selectedExecDetail = null;
-        } else {
-          const detail = await this._getExecutionDetail(execId);
-          if (detail) {
-            this._selectedExecDetail = execId;
-            // Update execution record with full details
-            const idx = this._execHistory.findIndex(e => e.id === execId);
-            if (idx >= 0) this._execHistory[idx] = detail;
-          }
-        }
-        this._render();
-      });
-    });
-    
-    // Export execution as JSON
-    root.querySelectorAll("[id^='btn-export-exec-']").forEach(el => {
-      el.addEventListener("click", (e) => {
-        const execId = e.target.id.replace('btn-export-exec-', '');
-        const exec = this._execHistory.find(e => e.id === execId);
-        if (exec) {
-          const json = JSON.stringify(exec, null, 2);
-          const blob = new Blob([json], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `execution-${execId}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-        }
-      });
-    });
+    this._filterHistoryRows();
     root.querySelectorAll(".btn-test").forEach(el =>
       el.addEventListener("click", () => this._test(el.dataset.id)));
     root.querySelectorAll(".btn-edit:not(.btn-edit-group)").forEach(el =>

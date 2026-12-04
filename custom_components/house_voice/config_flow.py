@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.6.0"
 # File: config_flow.py
 # Description: Config Flow + Options Flow for House Voice Manager.
 #              Config flow: no fields – user just clicks Submit to install.

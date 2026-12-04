@@ -1,9 +1,9 @@
-# VERSION = "4.5.0"
+# VERSION = "4.6.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "4.5.0"
+VERSION = "4.6.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -77,6 +77,9 @@ SPAM_FILTER_SECONDS = 30                        # minimum seconds between repeat
 SPAM_CLEANUP_AGE = 3600                         # cleanup _last_spoken entries older than this
 HISTORY_MAX_ENTRIES = 50                        # max in-memory history log size
 ACTIVITY_LIST_MAX = 50                          # newest activity entries shown on the sensor
+ACTIVITY_TEXT_MAX = 200                         # characters of spoken text kept per activity entry
+ACTIVITY_ITEMS_MAX = 5                          # briefing items kept per activity entry
+ACTIVITY_TODAY_MAX = 200                        # entries returned for today's activity view
 
 
 # ── Bus events (public API, see docs/api/events.md) ─────────────────────────

@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.6.0"
 # File: ultra_tts.py
 # Description: Native Python TTS executor for House Voice Manager.
 #              Handles volume set, tts.speak, dynamic delay, volume restore.

@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.6.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -46,6 +46,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_group)
     websocket_api.async_register_command(hass, ws_delete_group)
     websocket_api.async_register_command(hass, ws_get_history)
+    websocket_api.async_register_command(hass, ws_get_activity_today)
     websocket_api.async_register_command(hass, ws_get_conditions)
     websocket_api.async_register_command(hass, ws_save_condition)
     websocket_api.async_register_command(hass, ws_delete_condition)
@@ -423,6 +424,23 @@ def ws_get_history(
 
 
 # ── Get all conditions ─────────────────────────────────────────────────────────
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_activity_today"})
+@callback
+def ws_get_activity_today(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any]
+) -> None:
+    """Today's briefings and events with the text spoken or dropped, newest first."""
+    entry = _get_entry(hass)
+    runtime = getattr(entry, "runtime_data", None) if entry else None
+    activity = getattr(runtime, "activity", None) if runtime else None
+    if activity is None:
+        connection.send_error(msg["id"], "not_ready", "House Voice is not set up")
+        return
+    connection.send_result(msg["id"], {"entries": activity.today(dt_util.now())})
+
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_conditions"})
 @callback

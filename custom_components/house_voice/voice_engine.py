@@ -1,4 +1,4 @@
-# VERSION = "4.4.1"
+# VERSION = "4.6.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -423,7 +423,7 @@ class VoiceEngine:
         )
         if dry_run or self._dry_run_mode():
             _LOGGER.info("House Voice: dry run push from '%s', not spoken", source)
-            self._log_history(history_id, message, "dry_run")
+            self._log_history(history_id, message, "dry_run", items=clean["items"])
             return {"result": RESULT_DRY_RUN, "source": source, "text": message}
 
         await self._enqueue(
@@ -433,7 +433,7 @@ class VoiceEngine:
             volume=DEFAULT_VOLUME,
             priority=DEFAULT_PRIORITY,
         )
-        self._log_history(history_id, message, "spoken")
+        self._log_history(history_id, message, "spoken", items=clean["items"])
         return {"result": RESULT_SPOKEN, "source": source}
 
     def _dry_run_mode(self) -> bool:
@@ -770,7 +770,9 @@ class VoiceEngine:
         except Exception as err:
             _LOGGER.debug("House Voice: could not fire %s: %s", event_type, err)
 
-    def _log_history(self, event_id: str, message: str, status: str) -> None:
+    def _log_history(
+        self, event_id: str, message: str, status: str, items: list[dict[str, Any]] | None = None
+    ) -> None:
         """Append an entry to the in-memory history log and persistent storage."""
         import asyncio
         
@@ -789,7 +791,7 @@ class VoiceEngine:
         classified = classify(event_id, status)
         if activity is not None and classified is not None:
             kind, source, result = classified
-            activity.record(kind, source, result, dt_util.now())
+            activity.record(kind, source, result, dt_util.now(), text=message, items=items)
         
         if status.startswith("blocked_"):
             self._fire(

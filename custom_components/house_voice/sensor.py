@@ -1,4 +1,4 @@
-# VERSION = "4.5.0"
+# VERSION = "4.6.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py).
@@ -17,11 +17,14 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_DRY_RUN_MODE, CONF_PRESENCE_PERSONS, CONF_SPEAKERS
-from .registry import REGISTRY_CONTRACT
+from .const import CONF_DRY_RUN_MODE, CONF_PRESENCE_PERSONS, CONF_SPEAKERS, DOMAIN, VERSION
+from .registry import REGISTRY_CONTRACT, STATUS_CONNECTED, list_rows
 from .terms import interval_seconds, rules
 
 _LOGGER = logging.getLogger(__name__)
+
+# Services an integration calls. Listed as attributes on the state sensor, for the integration page.
+INTEGRATION_SERVICES = ("register_integration", "push_briefing", "unregister_integration")
 
 
 async def async_setup_entry(
@@ -30,7 +33,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up House Voice sensor from config entry."""
-    sensor = HouseVoiceTodaySensor(entry.runtime_data.activity)
+    sensor = HouseVoiceTodaySensor(entry.runtime_data.activity, entry)
     state_sensor = HouseVoiceStateSensor(hass, entry)
     if getattr(entry, "runtime_data", None) is not None:
         entry.runtime_data.sensor = sensor
@@ -40,6 +43,17 @@ async def async_setup_entry(
 def dry_run_mode(options: dict[str, object]) -> bool:
     """Whether the dry run mode option is on. While on, briefing pushes are checked but not spoken."""
     return bool(options.get(CONF_DRY_RUN_MODE, False))
+
+
+def device_info(entry: ConfigEntry) -> dr.DeviceInfo:
+    """One device for the three entities, so they are grouped on the integration page."""
+    return dr.DeviceInfo(
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="House Voice",
+        model="Voice event manager",
+        sw_version=VERSION,
+        entry_type=dr.DeviceEntryType.SERVICE,
+    )
 
 
 def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, object]]:
@@ -81,8 +95,9 @@ class HouseVoiceTodaySensor(SensorEntity):
     _attr_native_unit_of_measurement = "messages"
     _attr_should_poll = False
 
-    def __init__(self, activity) -> None:
+    def __init__(self, activity, entry: ConfigEntry | None = None) -> None:
         self._activity = activity
+        self._attr_device_info = device_info(entry) if entry is not None else None
 
     @property
     def native_value(self) -> int:
@@ -131,6 +146,7 @@ class HouseVoiceStateSensor(SensorEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
         self._entry = entry
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str | None:
@@ -143,12 +159,21 @@ class HouseVoiceStateSensor(SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """The terms House Voice offers integrations (contract v2.1, section 6.2)."""
+        interval = interval_seconds(self._entry.options)
+        runtime = getattr(self._entry, "runtime_data", None)
+        rows = (
+            list_rows(runtime.integrations, dt_util.utcnow(), interval, runtime.contacted)
+            if runtime is not None else []
+        )
         return {
             "supported_contracts": [REGISTRY_CONTRACT],
-            "interval": interval_seconds(self._entry.options),
+            "interval": interval,
             "rules": rules(self._entry.options),
             "speakers": speaker_rows(self._hass, list(self._entry.options.get(CONF_SPEAKERS) or [])),
             "dry_run_mode": dry_run_mode(self._entry.options),
+            "integrations": len(rows),
+            "integrations_connected": sum(1 for row in rows if row["status"] == STATUS_CONNECTED),
+            "integration_services": list(INTEGRATION_SERVICES),
         }
 
     async def async_added_to_hass(self) -> None:

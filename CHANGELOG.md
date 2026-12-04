@@ -1,3 +1,21 @@
+## [4.6.0] - 2026-12-04
+
+Contract v2.4, unchanged. The activity log keeps the text, the panel has an "I dag" tab, and the integration page shows more about House Voice.
+
+### Added
+- **Activity text.** The activity log keeps the spoken or dropped text (200 characters at most) and, for briefings, each item with its status (5 items at most). Still only the current month.
+- **`house_voice/get_activity_today`** WebSocket command. Returns today's briefings and events with their text, newest first.
+- **"I dag" tab** in the panel. Two columns: Events, and Briefinger grouped by integration with item colours (ok, warn, alarm). Updates when the today count changes.
+- **Integration page.** `sensor.house_voice_today`, `sensor.house_voice_state` and `binary_sensor.house_voice_dry_run` belong to one device, "House Voice". The state sensor shows the number of integrations, how many are connected, and the integration services. The today sensor shows `last_spoken`.
+- Tests in `tests/components/house_voice/test_activity_text.py`.
+
+### Changed
+- **Historik tab** shows the in-memory log (time, status, event ID, text), with search and a status filter. The chain execution rows and their "Direkte" column are removed from the panel. The backend commands for them still exist.
+- Version 4.6.0 in `manifest.json`, `const.py`, and the Python and frontend files.
+
+### Not yet verified
+- The new tests and the panel have not been run in Home Assistant CI or in a browser.
+
 ## [4.5.0] - 2026-12-04
 
 Contract v2.4. Dry run mode is visible to integrations and on the integration page.

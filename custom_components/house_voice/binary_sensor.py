@@ -1,4 +1,4 @@
-# VERSION = "4.5.0"
+# VERSION = "4.6.0"
 # File: binary_sensor.py
 # Description: Binary sensor for House Voice Manager. On while the dry run mode option is on,
 #              so the state is visible on the integration page. Options changes reload the
@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .sensor import dry_run_mode
+from .sensor import device_info, dry_run_mode
 
 
 async def async_setup_entry(
@@ -33,6 +33,7 @@ class HouseVoiceDryRunSensor(BinarySensorEntity):
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._entry = entry
+        self._attr_device_info = device_info(entry)
 
     @property
     def is_on(self) -> bool:
