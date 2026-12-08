@@ -1,4 +1,4 @@
-# VERSION = "4.3.0"
+# VERSION = "4.6.1"
 # File: push.py
 # Description: Push briefings. Packet validation, the house-state gate (quiet hours and
 #              presence) and the text composed from a packet. Pure helpers with no
@@ -26,7 +26,18 @@ STATE_QUIET = "quiet_hours"
 STATE_AWAY = "away"
 
 _SOURCE_RE = re.compile(r"^[a-z0-9_]+$")
-_LANG_RE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)?$")
+_LANG_RE = re.compile(r"^[a-z]{2}$")
+
+MAX_ITEMS = 10
+MAX_TEXT_LENGTH = 200
+
+
+class PacketError(ValueError):
+    """A packet field that is wrong. `path` is what the result reports as `error` (contract 4.3)."""
+
+    def __init__(self, path: str, message: str) -> None:
+        self.path = path
+        super().__init__(f"{path} {message}")
 
 
 def validate_packet(packet: Any) -> dict[str, Any]:
@@ -36,34 +47,36 @@ def validate_packet(packet: Any) -> dict[str, Any]:
     The text is kept as the integration wrote it: House Voice never rewrites it.
     """
     if not isinstance(packet, dict):
-        raise ValueError("packet must be an object")
+        raise PacketError("packet", "must be an object")
 
     version = packet.get("version")
     if isinstance(version, bool) or version != PACKET_VERSION:
-        raise ValueError(f"version must be {PACKET_VERSION}")
+        raise PacketError("version", f"must be {PACKET_VERSION}")
 
     source = packet.get("source")
     if not isinstance(source, str) or not _SOURCE_RE.match(source):
-        raise ValueError("source must be lowercase letters, digits or underscore")
+        raise PacketError("source", "must be lowercase letters, digits or underscore")
 
     lang = packet.get("lang")
     if lang is not None and (not isinstance(lang, str) or not _LANG_RE.match(lang)):
-        raise ValueError("lang must be a language code such as 'da' or 'en'")
+        raise PacketError("lang", "must be two lowercase letters, for example 'da' or 'en'")
 
     items = packet.get("items")
-    if not isinstance(items, list) or not items:
-        raise ValueError("items must be a non-empty list")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_ITEMS:
+        raise PacketError("items", f"must be a list of 1 to {MAX_ITEMS} items")
 
     clean_items: list[dict[str, str]] = []
     for index, item in enumerate(items):
         if not isinstance(item, dict):
-            raise ValueError(f"items[{index}] must be an object")
+            raise PacketError(f"items[{index}]", "must be an object")
         status = item.get("status")
         if not isinstance(status, str) or status not in PUSH_STATUSES:
-            raise ValueError(f"items[{index}].status must be alarm, warn or ok")
+            raise PacketError(f"items[{index}].status", "must be alarm, warn or ok")
         text = item.get("text")
         if not isinstance(text, str) or not text.strip():
-            raise ValueError(f"items[{index}].text must be a non-empty string")
+            raise PacketError(f"items[{index}].text", "must be a non-empty string")
+        if len(text.strip()) > MAX_TEXT_LENGTH:
+            raise PacketError(f"items[{index}].text", f"must be at most {MAX_TEXT_LENGTH} characters")
         clean_items.append({"status": status, "text": text.strip()})
 
     return {"version": PACKET_VERSION, "source": source, "lang": lang, "items": clean_items}

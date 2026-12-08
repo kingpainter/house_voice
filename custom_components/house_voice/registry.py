@@ -1,4 +1,4 @@
-# VERSION = "4.6.0"
+# VERSION = "4.6.1"
 # File: registry.py
 # Description: Integration registry for House Voice Manager. The hello (register call), the
 #              time of last contact, and the status: waiting, connected or disconnected.

@@ -1,4 +1,4 @@
-# VERSION = "4.6.0"
+# VERSION = "4.6.1"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -304,7 +304,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         """
         runtime = entry.runtime_data
         packet = call.data["packet"]
-        source = packet.get("source") if isinstance(packet, dict) else None
+        if not isinstance(packet, dict):
+            return {"result": RESULT_REJECTED, "error": "packet"}
+        source = packet.get("source")
         if not isinstance(source, str) or source not in runtime.integrations:
             return {"result": RESULT_REJECTED, "source": source, "error": "not_registered"}
 
@@ -319,8 +321,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(
         DOMAIN, SERVICE_PUSH_BRIEFING, handle_push_briefing,
         schema=vol.Schema({
-            vol.Required("packet"): dict,
-            vol.Required("speakers"): vol.All(cv.ensure_list, [cv.string]),
+            # packet and speakers are optional in the schema so that a missing or wrong value
+            # is answered as rejected with its field path, not raised (contract 3.3, 4.3, 5).
+            vol.Optional("packet", default=None): object,
+            vol.Optional("speakers", default=list): vol.All(cv.ensure_list, [cv.string]),
             vol.Optional("dry_run", default=False): cv.boolean,
         }),
         supports_response=SupportsResponse.ONLY,

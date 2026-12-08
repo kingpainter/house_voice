@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 4.6.0
+// Version: 4.6.1
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399

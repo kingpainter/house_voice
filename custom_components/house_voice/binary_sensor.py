@@ -1,4 +1,4 @@
-# VERSION = "4.6.0"
+# VERSION = "4.6.1"
 # File: binary_sensor.py
 # Description: Binary sensor for House Voice Manager. On while the dry run mode option is on,
 #              so the state is visible on the integration page. Options changes reload the

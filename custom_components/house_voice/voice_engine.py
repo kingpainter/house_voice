@@ -1,4 +1,4 @@
-# VERSION = "4.6.0"
+# VERSION = "4.6.1"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -54,6 +54,7 @@ from .const import (
 from .activity import classify
 from .event_meta import DEFAULT_REPEAT_INTERVAL, DEFAULT_REPEAT_MAX, pick_variant
 from .registry import unlisted
+from .terms import rules as current_rules
 from .push import (
     RESULT_DRY_RUN,
     RESULT_DROPPED_AWAY,
@@ -386,10 +387,13 @@ class VoiceEngine:
             clean = validate_packet(packet)
         except ValueError as err:
             _LOGGER.warning("House Voice: push packet rejected: %s", err)
-            return {"result": RESULT_REJECTED, "error": str(err)}
+            # The result names the field only (contract 4.3); the sentence stays in the log.
+            return {"result": RESULT_REJECTED, "error": getattr(err, "path", "packet")}
 
         source = clean["source"]
         history_id = f"push:{source}"
+        if not speakers:
+            return {"result": RESULT_REJECTED, "source": source, "error": "no_speakers"}
         allowed = self._allowed_speakers()
         if not allowed:
             return {"result": RESULT_REJECTED, "source": source, "error": "no_speakers"}
@@ -406,7 +410,7 @@ class VoiceEngine:
         if state == STATE_QUIET:
             _LOGGER.info("House Voice: push from '%s' dropped, quiet hours", source)
             self._log_history(history_id, "", "blocked_quiet_hours")
-            return {"result": RESULT_DROPPED_QUIET, "source": source}
+            return {"result": RESULT_DROPPED_QUIET, "source": source, "rules": current_rules(self.entry.options)}
         if state == STATE_AWAY:
             _LOGGER.info("House Voice: push from '%s' dropped, nobody home", source)
             self._log_history(history_id, "", "blocked_nobody_home")
@@ -414,7 +418,7 @@ class VoiceEngine:
 
         resolved_speakers = self.groups.resolve_speakers(speakers)
         if not resolved_speakers:
-            return {"result": RESULT_REJECTED, "error": "no speakers resolved from 'speakers'"}
+            return {"result": RESULT_REJECTED, "source": source, "error": "no_speakers"}
 
         message = packet_text(clean)
         _LOGGER.info(
