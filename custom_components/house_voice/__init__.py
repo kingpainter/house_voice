@@ -1,4 +1,4 @@
-# VERSION = "4.6.1"
+# VERSION = "4.7.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
@@ -60,7 +60,7 @@ from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 
 
 @dataclass
@@ -89,6 +89,31 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
+    # Diagnostics state (v4.7.0): listeners are the sensors and buttons that show it
+    listeners: list[Callable[[], None]] = field(default_factory=list)
+    last_error: dict[str, Any] | None = None
+    # Called with the domain when an integration says hello for the first time
+    on_new_integration: Callable[[str], None] | None = None
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener whenever the diagnostics state changes. Returns a function that removes it."""
+        self.listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self.listeners:
+                self.listeners.remove(listener)
+
+        return remove
+
+    def notify(self) -> None:
+        """Tell every diagnostics entity that the state changed."""
+        for listener in list(self.listeners):
+            listener()
+
+    def record_error(self, source: str, error: str) -> None:
+        """Remember the latest rejected packet or hello, for the last error sensor."""
+        self.last_error = {"source": source, "error": error, "time": dt_util.utcnow().isoformat()}
+        self.notify()
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -308,6 +333,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return {"result": RESULT_REJECTED, "error": "packet"}
         source = packet.get("source")
         if not isinstance(source, str) or source not in runtime.integrations:
+            runtime.record_error(str(source or "-"), "not_registered")
             return {"result": RESULT_REJECTED, "source": source, "error": "not_registered"}
 
         result = await engine.push_briefing(packet, call.data["speakers"], call.data["dry_run"])
@@ -315,7 +341,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         runtime.contacted.add(source)
         if result.get("result") == RESULT_SPOKEN:
             mark_briefing_sent(runtime.integrations, source)
+        if result.get("result") == RESULT_REJECTED:
+            runtime.record_error(source, str(result.get("error", "rejected")))
         runtime.integrations_store.save_later()
+        runtime.notify()
         return result
 
     hass.services.async_register(
@@ -341,15 +370,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
 
+        runtime = entry.runtime_data
         reason = unsupported_contract_reason(clean["contract"])
         if reason is not None:
+            runtime.record_error(clean["domain"], "unsupported_contract")
             return {"accepted": False, "reason": reason}
 
-        runtime = entry.runtime_data
         now = dt_util.utcnow()
+        is_new = clean["domain"] not in runtime.integrations
         register(runtime.integrations, clean, now)
         runtime.contacted.add(clean["domain"])
         runtime.integrations_store.save_later()
+        if is_new and runtime.on_new_integration is not None:
+            runtime.on_new_integration(clean["domain"])
+        runtime.notify()
         return {"accepted": True, "timestamp": now.isoformat(), "rules": rules(entry.options)}
 
     async def handle_unregister_integration(call) -> None:
@@ -359,6 +393,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         runtime.contacted.discard(domain)
         if unregister(runtime.integrations, domain):
             await runtime.integrations_store.async_save()
+        runtime.notify()
 
     hass.services.async_register(
         DOMAIN, SERVICE_REGISTER_INTEGRATION, handle_register_integration,

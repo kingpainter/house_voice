@@ -1,7 +1,7 @@
-# House Voice v4.2.1 — Production Test Plan
+# House Voice v4.7.0 — Production Test Plan
 
 **Date:** 2026-09-26  
-**Version:** 4.2.1  
+**Version:** 4.7.0  
 **Tester:** Flemming
 
 ---
@@ -329,4 +329,4 @@ _[Any improvements or optimizations needed?]_
 **Tested by:** Flemming  
 **Test Date:** 2026-09-26  
 **HA Version:** ___  
-**House Voice Version:** 4.2.1  
+**House Voice Version:** 4.7.0  

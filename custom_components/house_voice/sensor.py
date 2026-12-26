@@ -1,4 +1,4 @@
-# VERSION = "4.6.1"
+# VERSION = "4.7.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py).
@@ -18,7 +18,14 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_DRY_RUN_MODE, CONF_PRESENCE_PERSONS, CONF_SPEAKERS, DOMAIN, VERSION
-from .registry import REGISTRY_CONTRACT, STATUS_CONNECTED, list_rows
+from .registry import (
+    REGISTRY_CONTRACT,
+    STATUS_CONNECTED,
+    STATUS_DISCONNECTED,
+    STATUS_WAITING,
+    list_rows,
+    status as integration_status,
+)
 from .terms import interval_seconds, rules
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,11 +40,32 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up House Voice sensor from config entry."""
-    sensor = HouseVoiceTodaySensor(entry.runtime_data.activity, entry)
+    runtime = entry.runtime_data
+    sensor = HouseVoiceTodaySensor(runtime.activity, entry)
     state_sensor = HouseVoiceStateSensor(hass, entry)
-    if getattr(entry, "runtime_data", None) is not None:
-        entry.runtime_data.sensor = sensor
-    async_add_entities([sensor, state_sensor])
+    runtime.sensor = sensor
+
+    known: set[str] = set()
+
+    @callback
+    def add_integration(domain: str) -> None:
+        """One status sensor per integration, created when it first says hello."""
+        if domain in known:
+            return
+        known.add(domain)
+        async_add_entities([HouseVoiceIntegrationStatusSensor(runtime, entry, domain)])
+
+    runtime.on_new_integration = add_integration
+    # Integrations stored from before a restart get their status sensor now.
+    entities = [
+        sensor,
+        state_sensor,
+        HouseVoiceSpeakersOnlineSensor(hass, entry),
+        HouseVoiceLastErrorSensor(runtime, entry),
+    ]
+    entities += [HouseVoiceIntegrationStatusSensor(runtime, entry, domain) for domain in runtime.integrations]
+    known.update(runtime.integrations)
+    async_add_entities(entities)
 
 
 def dry_run_mode(options: dict[str, object]) -> bool:
@@ -203,4 +231,151 @@ class HouseVoiceStateSensor(SensorEntity):
     @callback
     def _on_tick(self, now) -> None:
         """Minute tick, so quiet hours that start or end are reflected."""
+        self.async_write_ha_state()
+
+
+class HouseVoiceIntegrationStatusSensor(SensorEntity):
+    """Connection status of one integration: waiting, connected, disconnected or unregistered.
+
+    One sensor per integration. It is recomputed every minute, so an integration that goes
+    silent turns disconnected without a push. Contract v2.7, section 10.1.
+    """
+
+    _attr_icon = "mdi:connection"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATUS_WAITING, STATUS_CONNECTED, STATUS_DISCONNECTED, "unregistered"]
+    _attr_should_poll = False
+
+    def __init__(self, runtime, entry: ConfigEntry, domain: str) -> None:
+        self._runtime = runtime
+        self._entry = entry
+        self._domain = domain
+        name = runtime.integrations.get(domain, {}).get("name", domain)
+        self._attr_name = f"House Voice {name} Status"
+        self._attr_unique_id = f"house_voice_integration_{domain}_status"
+        self._attr_device_info = device_info(entry)
+
+    @property
+    def native_value(self) -> str:
+        """waiting, connected or disconnected. unregistered after an unregister."""
+        row = self._runtime.integrations.get(self._domain)
+        if row is None:
+            return "unregistered"
+        return integration_status(
+            row,
+            dt_util.utcnow(),
+            interval_seconds(self._entry.options),
+            self._domain in self._runtime.contacted,
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Details from the hello and the last contact."""
+        row = self._runtime.integrations.get(self._domain) or {}
+        return {
+            "domain": self._domain,
+            "version": row.get("version"),
+            "last_seen": row.get("last_seen"),
+            "sends_briefings": row.get("sends_briefings"),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Update on every change, and every minute."""
+        self.async_on_remove(self._runtime.add_listener(self._on_change))
+        self.async_on_remove(async_track_time_change(self.hass, self._on_tick, second=0))
+
+    @callback
+    def _on_change(self) -> None:
+        """Registry or contact changed."""
+        self.async_write_ha_state()
+
+    @callback
+    def _on_tick(self, now) -> None:
+        """Minute tick, so silence shows as disconnected."""
+        self.async_write_ha_state()
+
+
+class HouseVoiceSpeakersOnlineSensor(SensorEntity):
+    """How many speakers on the list are online, and which are not."""
+
+    _attr_name = "House Voice Speakers Online"
+    _attr_unique_id = "house_voice_speakers_online"
+    _attr_icon = "mdi:speaker-multiple"
+    _attr_native_unit_of_measurement = "speakers"
+    _attr_should_poll = False
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self._hass = hass
+        self._entry = entry
+        self._attr_device_info = device_info(entry)
+
+    def _rows(self) -> list[dict[str, object]]:
+        return speaker_rows(self._hass, list(self._entry.options.get(CONF_SPEAKERS) or []))
+
+    @property
+    def native_value(self) -> int:
+        """Number of speakers online."""
+        return sum(1 for row in self._rows() if row["online"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Total, and the speakers that are offline."""
+        rows = self._rows()
+        offline = [row for row in rows if not row["online"]]
+        return {
+            "total": len(rows),
+            "offline": [row["name"] for row in offline],
+            "offline_entity_ids": [row["entity_id"] for row in offline],
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Update when a speaker changes state, and every minute."""
+        speakers = list(self._entry.options.get(CONF_SPEAKERS) or [])
+        if speakers:
+            self.async_on_remove(
+                async_track_state_change_event(self._hass, speakers, self._on_speaker_change)
+            )
+        self.async_on_remove(async_track_time_change(self._hass, self._on_tick, second=0))
+
+    @callback
+    def _on_speaker_change(self, event) -> None:
+        """A speaker on the list changed state."""
+        self.async_write_ha_state()
+
+    @callback
+    def _on_tick(self, now) -> None:
+        """Minute tick."""
+        self.async_write_ha_state()
+
+
+class HouseVoiceLastErrorSensor(SensorEntity):
+    """The latest rejected packet or hello: its error, its source and when it happened."""
+
+    _attr_name = "House Voice Last Error"
+    _attr_unique_id = "house_voice_last_error"
+    _attr_icon = "mdi:alert-circle-outline"
+    _attr_should_poll = False
+
+    def __init__(self, runtime, entry: ConfigEntry) -> None:
+        self._runtime = runtime
+        self._attr_device_info = device_info(entry)
+
+    @property
+    def native_value(self) -> str:
+        """The error code of the latest rejection, or none."""
+        error = self._runtime.last_error
+        return error["error"] if error else "none"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Source and time of the latest rejection."""
+        return dict(self._runtime.last_error or {})
+
+    async def async_added_to_hass(self) -> None:
+        """Update on every rejection and on clear."""
+        self.async_on_remove(self._runtime.add_listener(self._on_change))
+
+    @callback
+    def _on_change(self) -> None:
+        """Error state changed."""
         self.async_write_ha_state()

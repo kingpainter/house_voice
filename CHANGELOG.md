@@ -1,3 +1,42 @@
+## [4.7.0] - 2026-12-26
+
+Contract v2.7, wire contract unchanged. Diagnostics on the integration page.
+
+### Added
+- **`sensor.house_voice_<name>_status`** per integration, created when it says hello and again after a restart. States: `waiting`, `connected`, `disconnected`, `unregistered`. Recomputed every minute, so a silent integration turns `disconnected` without a push. Attributes: domain, version, last_seen, sends_briefings.
+- **`sensor.house_voice_speakers_online`**: number of speakers on the list that are online. Attributes: total, offline names and entity IDs. Updates when a speaker changes state.
+- **`binary_sensor.house_voice_speaker_<name>`** per speaker on the list (connectivity class). On while the speaker is online. Created when the entry is set up, so a new speaker appears after the options change and the entry reloads.
+- **`sensor.house_voice_last_error`**: the latest rejected packet or hello, with its error, source and time. Rejections are `not_registered`, field paths, `unknown_speaker`, `no_speakers`, and `unsupported_contract`.
+- **Diagnostic buttons** on the integration page:
+  - **Check Connections:** writes every integration's status and the speakers online to the notifications.
+  - **Test Packet Dry Run:** sends a fixed packet with dry run on the first online speaker and reports the result. Nothing is spoken.
+  - **Test Speaker:** speaks a short phrase on the first online speaker. This one makes sound, and quiet hours can still stop it.
+  - **Clear Last Error:** clears `sensor.house_voice_last_error`.
+
+### Notes
+- The dry run test packet uses source `house_voice_test`. It is written to the history and the activity log like any other packet.
+- The disconnected limit stays at 2 × interval, as in contract v2.7, section 10.1.
+- Not yet run in Home Assistant CI or in a browser.
+
+## [4.6.2] - 2026-12-26
+
+Contract v2.7 (documentation), wire contract unchanged. Test fix and version bump.
+
+### Fixed
+- **`test_push` expects `lang` with a region to be rejected.** Contract v2.7 section 4.1 says `lang` is two lowercase letters. The code already did that in 4.6.1. Only the test was wrong. No code change.
+
+### Changed
+- Version 4.6.2 in `manifest.json`, `const.py`, the Python and frontend files, the panel header, `README.md`, `TEST_PRODUCTION.md` and `tests/test_registry.py`.
+
+### Known issues
+- The panel header still reads `_version` from a hardcoded string in `house-voice-panel.js`. It should come from the manifest.
+- The contract document in the repo (`docs/house_voice_api.md`) is v2.7. The project copy is v2.5.
+- Not yet run in Home Assistant CI or in a browser.
+
+## [4.6.1] - 2026-12-08
+
+Contract v2.4, unchanged. Packet validation: at most 10 items, 200 characters per text, `rejected` returns the field path.
+
 ## [4.6.0] - 2026-12-04
 
 Contract v2.4, unchanged. The activity log keeps the text, the panel has an "I dag" tab, and the integration page shows more about House Voice.

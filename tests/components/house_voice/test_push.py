@@ -42,7 +42,8 @@ def test_valid_packet_is_accepted_and_text_is_kept_as_written():
 
 def test_optional_lang_is_kept_when_valid():
     assert validate_packet(_packet(lang="da"))["lang"] == "da"
-    assert validate_packet(_packet(lang="en-GB"))["lang"] == "en-GB"
+    with pytest.raises(ValueError):
+        validate_packet(_packet(lang="en-GB"))
 
 
 @pytest.mark.parametrize("bad", [

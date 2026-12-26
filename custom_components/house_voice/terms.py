@@ -1,4 +1,4 @@
-# VERSION = "4.6.1"
+# VERSION = "4.7.0"
 # File: terms.py
 # Description: The terms House Voice offers integrations (contract v2.1, section 6.2):
 #              the hello interval and the quiet hours and presence rules, read from the options.
