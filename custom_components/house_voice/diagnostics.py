@@ -1,10 +1,11 @@
-# VERSION = "4.8.0"
+# VERSION = "4.9.0"
 # File: diagnostics.py
 # Description: Diagnostics support for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -70,4 +71,7 @@ async def async_get_config_entry_diagnostics(
         "speakers":           list(entry.options.get(CONF_SPEAKERS) or []),
         "integrations":       integrations,
         "recent_errors":      list(reversed(errors)),
+        # Queue and saved repeats (voice_engine.py): what is waiting right now
+        "queue":              engine.queue_status(time.monotonic()) if engine else None,
+        "pending_repeats":    engine.pending_acks() if engine else [],
     }

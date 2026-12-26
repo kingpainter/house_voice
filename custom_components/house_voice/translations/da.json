@@ -47,6 +47,14 @@
     "speaker_offline": {
       "title": "Højttaler offline",
       "description": "{name} har været offline i en time eller mere. Briefinger og events til den bliver ikke talt, før den er tilbage."
+    },
+    "queue_problem": {
+      "title": "Talekøen har et problem",
+      "description": "Talekøen: {reason}. Beskeder bliver forsinket eller ikke talt, før det er løst."
+    },
+    "tts_unavailable": {
+      "title": "Tekst-til-tale er ikke tilgængelig",
+      "description": "Tekst-til-tale: {reason}. Der kan ikke tales, før det er løst."
     }
   },
   "exceptions": {

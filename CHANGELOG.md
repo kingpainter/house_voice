@@ -1,3 +1,24 @@
+## [4.9.0] - 2026-12-27
+
+Contract v2.7, wire contract unchanged. Pending repeats survive a restart, the queue and TTS are checked, a self test button runs every check, and the diagnostic sensors share one state read.
+
+### Added
+- **Pending repeats are saved.** Repeats waiting for acknowledgement are kept in Home Assistant storage (`house_voice_pending`). After a restart they resume with their count, if the event still exists, still asks for repeats, and has not reached its maximum. Stopping Home Assistant keeps them.
+- **Queue and TTS repairs.** `queue_problem` is raised when items wait with no worker running, when one announcement has played for over 5 minutes, or when 20 or more wait. `tts_unavailable` is raised when `tts.speak` is missing, or the TTS entity is missing or unavailable. Both clear themselves when fixed.
+- **Self test button** (`button.house_voice_self_test`). It checks integrations, speakers, TTS, the queue, saved repeats and sends a dry run packet to the first speaker that is online. The result is one persistent notification: a summary line, then OK, WARN or FAIL per check.
+- **Queue and repeats in the diagnostics download**: `queue` (size, busy seconds, worker alive) and `pending_repeats`.
+
+### Changed
+- **One coordinator for the diagnostic entities.** The state sensors and speaker binary sensors read one shared state, refreshed every 60 seconds, and when a selected speaker or person changes, or a push is recorded. The separate 60-second health timer is gone; its repairs run in the coordinator.
+
+### Fixed
+- **Restart during a repeat** no longer leaves a task that is never acknowledged.
+- **Queue worker** no longer calls `task_done()` twice when it is cancelled.
+
+### Notes
+- Not yet run in Home Assistant CI or in a browser. The new pure logic is tested without Home Assistant in `tests/test_pending_health.py`. The Home Assistant tests in `tests/components/house_voice/` were not run for the coordinator change and may need updating.
+- Pending repeats are kept in storage; the queue itself and the last-error list are not.
+
 ## [4.8.0] - 2026-12-27
 
 Contract v2.7, wire contract unchanged. Diagnostics for finding problems: counts, last spoken time, recent errors, repairs and a clearer integration page.

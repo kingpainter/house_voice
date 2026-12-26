@@ -1,4 +1,4 @@
-# VERSION = "4.8.0"
+# VERSION = "4.9.0"
 # File: repairs.py
 # Description: Repairs support for House Voice Manager.
 #              Creates a HA repair issue if script.ultra_tts is not found.
@@ -104,6 +104,48 @@ def raise_issue_integration_disconnected(hass: HomeAssistant, domain: str, name:
 def clear_issue_integration_disconnected(hass: HomeAssistant, domain: str) -> None:
     """Remove the disconnected repair for one integration."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_INTEGRATION_DISCONNECTED_PREFIX}{domain}")
+
+
+ISSUE_QUEUE_PROBLEM = "queue_problem"
+ISSUE_TTS_UNAVAILABLE = "tts_unavailable"
+
+
+def raise_issue_queue_problem(hass: HomeAssistant, reason: str) -> None:
+    """Warn that the speech queue is stuck, backed up or has no worker."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_QUEUE_PROBLEM,
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_QUEUE_PROBLEM,
+        translation_placeholders={"reason": reason},
+    )
+
+
+def clear_issue_queue_problem(hass: HomeAssistant) -> None:
+    """Remove the queue repair."""
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_QUEUE_PROBLEM)
+
+
+def raise_issue_tts_unavailable(hass: HomeAssistant, reason: str) -> None:
+    """Warn that the TTS service or its entity cannot be used, so nothing can be spoken."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_TTS_UNAVAILABLE,
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=ISSUE_TTS_UNAVAILABLE,
+        translation_placeholders={"reason": reason},
+    )
+
+
+def clear_issue_tts_unavailable(hass: HomeAssistant) -> None:
+    """Remove the TTS repair."""
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_TTS_UNAVAILABLE)
 
 
 ISSUE_SPEAKER_OFFLINE_PREFIX = "speaker_offline_"

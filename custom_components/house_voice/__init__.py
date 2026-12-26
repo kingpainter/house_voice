@@ -1,4 +1,4 @@
-# VERSION = "4.8.0"
+# VERSION = "4.9.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -12,10 +12,10 @@ from typing import Any, Callable
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -52,7 +52,6 @@ from .const import (  # noqa: E402
 from .push import RESULT_REJECTED, RESULT_SPOKEN  # noqa: E402
 from .registry import (  # noqa: E402
     count_result,
-    list_rows,
     mark_briefing_sent,
     push_error,
     register,
@@ -61,16 +60,10 @@ from .registry import (  # noqa: E402
     unsupported_contract_reason,
     validate_registration,
 )
-from .terms import interval_seconds, rules  # noqa: E402
+from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
-from .health import disconnected_domains, track_speakers  # noqa: E402
-from .repairs import (  # noqa: E402
-    clear_issue_integration_disconnected,
-    clear_issue_speaker_offline,
-    raise_issue_integration_disconnected,
-    raise_issue_speaker_offline,
-)
-from .sensor import speaker_rows  # noqa: E402
+from .coordinator import HouseVoiceCoordinator  # noqa: E402
+from .pending import HouseVoicePending  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
@@ -102,7 +95,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.8.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.9.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -110,6 +103,10 @@ class HouseVoiceRuntimeData:
     speaker_offline_since: dict[str, datetime] = field(default_factory=dict)
     issued_integrations: set[str] = field(default_factory=set)
     issued_speakers: set[str] = field(default_factory=set)
+    # Repairs for the TTS and queue checks, by check name: the problem code they were raised for
+    issued_checks: dict[str, str] = field(default_factory=dict)
+    # The coordinator (coordinator.py), set once it exists; it refreshes when notify() is called
+    coordinator: Any | None = None
     # Called with the domain when an integration says hello for the first time
     on_new_integration: Callable[[str], None] | None = None
 
@@ -124,39 +121,16 @@ class HouseVoiceRuntimeData:
         return remove
 
     def notify(self) -> None:
-        """Tell every diagnostics entity that the state changed."""
+        """Tell every diagnostics entity that the state changed, and refresh the coordinator."""
         for listener in list(self.listeners):
             listener()
+        if self.coordinator is not None:
+            self.coordinator.request_refresh()
 
     def record_error(self, source: str, error: str) -> None:
         """Remember a rejected packet or hello, for the last error sensor."""
         push_error(self.errors, source, error, dt_util.utcnow())
         self.notify()
-
-
-def _check_health(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Once a minute: raise a repair for each integration that went silent and each speaker that
-    has been offline for an hour, and clear the repairs of those that have recovered."""
-    runtime = entry.runtime_data
-    now = dt_util.utcnow()
-
-    rows = list_rows(runtime.integrations, now, interval_seconds(entry.options), runtime.contacted)
-    disconnected = disconnected_domains(rows)
-    for domain in set(disconnected) - runtime.issued_integrations:
-        raise_issue_integration_disconnected(hass, domain, disconnected[domain])
-    for domain in runtime.issued_integrations - set(disconnected):
-        clear_issue_integration_disconnected(hass, domain)
-    runtime.issued_integrations = set(disconnected)
-
-    speakers = speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
-    names = {row["entity_id"]: row["name"] for row in speakers}
-    online = {row["entity_id"]: row["online"] for row in speakers}
-    long_offline = track_speakers(runtime.speaker_offline_since, online, now)
-    for speaker in long_offline - runtime.issued_speakers:
-        raise_issue_speaker_offline(hass, speaker, str(names.get(speaker, speaker)))
-    for speaker in runtime.issued_speakers - long_offline:
-        clear_issue_speaker_offline(hass, speaker)
-    runtime.issued_speakers = set(long_offline)
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -174,6 +148,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     execution_history = HouseVoiceExecutionHistory(hass)  # Sprint 6
     integrations_store = HouseVoiceIntegrations(hass)
     activity = HouseVoiceActivity(hass)
+    pending = HouseVoicePending(hass)
 
     try:
         await storage.async_load()
@@ -183,13 +158,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await execution_history.async_load()  # Sprint 6
         await integrations_store.async_load()
         await activity.async_load()
+        await pending.async_load()
     except Exception as err:
         raise ConfigEntryNotReady(
             f"House Voice: failed to load storage: {err}"
         ) from err
 
-    engine = VoiceEngine(hass, storage, groups, entry, habits=habits)
+    engine = VoiceEngine(hass, storage, groups, entry, habits=habits, pending=pending)
     engine.start()
+    engine.resume_pending()
     if not entry.options.get(CONF_PRESENCE_PERSONS):
         _LOGGER.warning("House Voice: no presence persons selected, pushes are never dropped for absence")
 
@@ -208,10 +185,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         integrations=integrations_store.data,
         activity=activity,
     )
+    # One coordinator reads the state once a minute and when a watched entity changes (coordinator.py)
+    coordinator = HouseVoiceCoordinator(hass, entry, entry.runtime_data)
+    entry.runtime_data.coordinator = coordinator
+    await coordinator.async_config_entry_first_refresh()
+
+    @callback
+    def _on_watched_change(event) -> None:
+        """A selected speaker or person changed state: refresh the diagnostics now."""
+        coordinator.request_refresh()
+
+    watched = [
+        *(entry.options.get(CONF_SPEAKERS) or []),
+        *(entry.options.get(CONF_PRESENCE_PERSONS) or []),
+    ]
+    if watched:
+        entry.async_on_unload(async_track_state_change_event(hass, watched, _on_watched_change))
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(
-        async_track_time_change(hass, lambda now: _check_health(hass, entry), second=0)
-    )
 
     # ── Register HA services ───────────────────────────────────────────────
 

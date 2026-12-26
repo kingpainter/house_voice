@@ -47,6 +47,14 @@
     "speaker_offline": {
       "title": "Speaker offline",
       "description": "{name} has been offline for an hour or more. Briefings and events sent to it will not be spoken until it is back."
+    },
+    "queue_problem": {
+      "title": "Speech queue has a problem",
+      "description": "The speech queue: {reason}. Announcements are delayed or not spoken until this is resolved."
+    },
+    "tts_unavailable": {
+      "title": "Text to speech is unavailable",
+      "description": "Text to speech: {reason}. Nothing can be spoken until this is resolved."
     }
   },
   "exceptions": {

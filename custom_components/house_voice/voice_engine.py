@@ -1,4 +1,4 @@
-# VERSION = "4.8.0"
+# VERSION = "4.9.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -67,6 +67,7 @@ from .push import (
     packet_text,
     validate_packet,
 )
+from .pending import restorable, snapshot
 from .ultra_tts import UltraTTS
 
 from .const import (
@@ -106,9 +107,11 @@ class VoiceEngine:
         groups: Any,
         entry: ConfigEntry,
         habits: Any = None,
+        pending: Any = None,
     ) -> None:
         self.hass    = hass
         self.habits = habits
+        self.pending = pending  # saved repeats waiting for acknowledgement (pending.py)
         self._unsub_presence: Any = None
         self.storage = storage
         self.groups  = groups
@@ -123,6 +126,7 @@ class VoiceEngine:
         # Async TTS queue – ensures announcements never overlap
         self._queue: asyncio.Queue = asyncio.Queue()
         self._queue_task: asyncio.Task | None = None
+        self._busy_since: float | None = None  # when the current announcement started (monotonic)
 
         # Sprint 2: Event chain manager and volume controller
 
@@ -140,7 +144,7 @@ class VoiceEngine:
             self._unsub_presence()
             self._unsub_presence = None
         for event_id in list(self._pending_acks):
-            self._cancel_repeat(event_id)
+            self._cancel_repeat(event_id, persist=False)  # keep them saved for the next start
         if self._queue_task and not self._queue_task.done():
             self._queue_task.cancel()
             try:
@@ -159,6 +163,7 @@ class VoiceEngine:
         """
         while True:
             job = await self._queue.get()
+            self._busy_since = time.monotonic()
             try:
                 await self._execute_tts(
                     speaker_str=job["speaker_str"],
@@ -168,8 +173,7 @@ class VoiceEngine:
                     event_id=job.get("event_id", "say_text"),
                 )
             except asyncio.CancelledError:
-                # Propagate cancellation so stop() can join cleanly
-                self._queue.task_done()
+                # Propagate cancellation so stop() can join cleanly (task_done runs in finally)
                 raise
             except (HomeAssistantError, ServiceValidationError, TemplateError, KeyError, ValueError) as err:
                 _LOGGER.error(
@@ -183,6 +187,7 @@ class VoiceEngine:
                     job.get("event_id", "?"),
                 )
             finally:
+                self._busy_since = None
                 self._queue.task_done()
 
     def _restart_worker_if_dead(self) -> None:
@@ -722,18 +727,24 @@ class VoiceEngine:
 
     # ── Repeat until acknowledged ─────────────────────────
 
-    def _begin_repeat(self, event_id: str, event: dict) -> None:
-        """Re-announce an event every interval until it is acknowledged or the maximum is reached."""
+    def _begin_repeat(self, event_id: str, event: dict, count: int = 0) -> None:
+        """Re-announce an event every interval until it is acknowledged or the maximum is reached.
+
+        count is the number of repeats already made, when the repeat resumes after a restart.
+        """
         self._cancel_repeat(event_id)
         interval = int(event.get("repeat_interval", DEFAULT_REPEAT_INTERVAL))
         max_count = int(event.get("repeat_max", DEFAULT_REPEAT_MAX))
         task = self.hass.loop.create_task(self._repeat_loop(event_id, interval, max_count))
-        self._pending_acks[event_id] = {"count": 0, "max": max_count, "interval": interval, "task": task}
+        self._pending_acks[event_id] = {"count": count, "max": max_count, "interval": interval, "task": task}
+        self._persist_pending()
 
-    def _cancel_repeat(self, event_id: str) -> None:
+    def _cancel_repeat(self, event_id: str, persist: bool = True) -> None:
         pending = self._pending_acks.pop(event_id, None)
         if pending and not pending["task"].done():
             pending["task"].cancel()
+        if persist:
+            self._persist_pending()
 
     async def _repeat_loop(self, event_id: str, interval: int, max_count: int) -> None:
         while True:
@@ -743,10 +754,12 @@ class VoiceEngine:
                 return
             if pending["count"] >= max_count:
                 self._pending_acks.pop(event_id, None)
+                self._persist_pending()
                 self._log_history(event_id, "", "repeat_exhausted")
                 _LOGGER.warning("House Voice: '%s' was not acknowledged after %d repeats", event_id, max_count)
                 return
             pending["count"] += 1
+            self._persist_pending()
             try:
                 await self.say(event_id, bypass_spam=True, repeat=True)
             except (HomeAssistantError, ServiceValidationError, TemplateError) as err:
@@ -765,6 +778,38 @@ class VoiceEngine:
         return {
             event_id: {"count": p["count"], "max": p["max"], "interval": p["interval"]}
             for event_id, p in self._pending_acks.items()
+        }
+
+    # ── Saved repeats and queue status ────────────────────
+
+    def _persist_pending(self) -> None:
+        """Save the repeats waiting for acknowledgement, so a restart does not lose them."""
+        if self.pending is not None:
+            self.pending.save(snapshot(self._pending_acks))
+
+    def resume_pending(self) -> None:
+        """After a restart: resume the repeats that were waiting for acknowledgement."""
+        if self.pending is None:
+            return
+        saved = dict(self.pending.data)
+        events: dict[str, dict] = {}
+        for event_id in saved:
+            event = self.storage.get_event(event_id)
+            if event:
+                events[event_id] = event
+        for event_id, count in restorable(saved, events).items():
+            _LOGGER.info("House Voice: resuming repeat of '%s' after restart (%d sent)", event_id, count)
+            self._begin_repeat(event_id, events[event_id], count=count)
+        # Saves only what was resumed, so repeats of deleted or acknowledged events are dropped
+        self._persist_pending()
+
+    def queue_status(self, now: float) -> dict[str, Any]:
+        """Queue size, how long the current announcement has been playing, and whether the worker runs."""
+        busy = self._busy_since
+        return {
+            "size": self._queue.qsize(),
+            "busy_seconds": round(now - busy) if busy is not None else 0,
+            "worker_alive": self._queue_task is not None and not self._queue_task.done(),
         }
 
     def _fire(self, event_type: str, **data: Any) -> None:

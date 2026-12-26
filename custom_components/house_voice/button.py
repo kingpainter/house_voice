@@ -1,4 +1,4 @@
-# VERSION = "4.8.0"
+# VERSION = "4.9.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker,
@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -17,7 +18,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SPEAKERS
+from .const import CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY
+from .coordinator import QUEUE_REASONS, TTS_REASONS
+from .health import format_report, queue_problem, tts_problem
+from .push import RESULT_DRY_RUN, RESULT_REJECTED
 from .registry import list_rows
 from .sensor import device_info, speaker_rows
 from .terms import interval_seconds
@@ -47,6 +51,7 @@ async def async_setup_entry(
         HouseVoiceDryRunTestButton(hass, entry),
         HouseVoiceSpeakerTestButton(hass, entry),
         HouseVoiceClearErrorButton(entry),
+        HouseVoiceSelfTestButton(hass, entry),
     ])
 
 
@@ -166,3 +171,87 @@ class HouseVoiceClearErrorButton(_DiagnosticButton):
         runtime = self._entry.runtime_data
         runtime.errors.clear()
         runtime.notify()
+
+
+class HouseVoiceSelfTestButton(_DiagnosticButton):
+    """Runs every health check once and writes the result to the notifications."""
+
+    _attr_name = "House Voice Self Test"
+    _attr_unique_id = "house_voice_self_test"
+    _attr_icon = "mdi:stethoscope"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(entry)
+        self._hass = hass
+
+    async def async_press(self) -> None:
+        """Check integrations, speakers, TTS, the queue, saved repeats and a dry run packet."""
+        hass = self._hass
+        entry = self._entry
+        runtime = entry.runtime_data
+        now = dt_util.utcnow()
+        checks: list[tuple[str, str, str]] = []
+
+        rows = list_rows(runtime.integrations, now, interval_seconds(entry.options), runtime.contacted)
+        if not rows:
+            checks.append(("Integrations", "warn", "none registered"))
+        else:
+            down = [row["name"] for row in rows if row["status"] == "disconnected"]
+            waiting = [row["name"] for row in rows if row["status"] == "waiting"]
+            if down:
+                checks.append(("Integrations", "fail", "disconnected: " + ", ".join(down)))
+            elif waiting:
+                checks.append(("Integrations", "warn", f"{len(waiting)} waiting for contact"))
+            else:
+                checks.append(("Integrations", "ok", f"{len(rows)} connected"))
+
+        speakers = speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
+        offline = [row["name"] for row in speakers if not row["online"]]
+        if not speakers:
+            checks.append(("Speakers", "fail", "no speakers selected"))
+        elif len(offline) == len(speakers):
+            checks.append(("Speakers", "fail", "none online"))
+        elif offline:
+            checks.append(("Speakers", "warn", "offline: " + ", ".join(offline)))
+        else:
+            checks.append(("Speakers", "ok", f"{len(speakers)} online"))
+
+        tts_entity = entry.options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)
+        tts_state = hass.states.get(tts_entity)
+        tts_code = tts_problem(
+            hass.services.has_service("tts", "speak"),
+            tts_state.state if tts_state is not None else None,
+        )
+        if tts_code:
+            checks.append(("Text to speech", "fail", TTS_REASONS[tts_code]))
+        else:
+            checks.append(("Text to speech", "ok", tts_entity))
+
+        queue = runtime.engine.queue_status(time.monotonic())
+        queue_code = queue_problem(queue)
+        if queue_code:
+            level = "warn" if queue_code == "backlog" else "fail"
+            checks.append(("Queue", level, QUEUE_REASONS[queue_code]))
+        else:
+            checks.append(("Queue", "ok", f"{queue['size']} waiting"))
+
+        repeats = runtime.engine.pending_acks()
+        if repeats:
+            checks.append(("Repeats", "warn", f"{len(repeats)} waiting for acknowledgement"))
+        else:
+            checks.append(("Repeats", "ok", "none waiting"))
+
+        online = [row["entity_id"] for row in speakers if row["online"]][:1]
+        if not online:
+            checks.append(("Dry run packet", "warn", "no speaker online to check against"))
+        else:
+            result = await runtime.engine.push_briefing(TEST_PACKET, online, True)
+            outcome = result.get("result")
+            if outcome == RESULT_DRY_RUN:
+                checks.append(("Dry run packet", "ok", f"accepted for {online[0]}"))
+            elif outcome == RESULT_REJECTED:
+                checks.append(("Dry run packet", "fail", f"rejected: {result.get('error')}"))
+            else:
+                checks.append(("Dry run packet", "warn", f"{outcome} for {online[0]}"))
+
+        _notify(hass, format_report(checks))
