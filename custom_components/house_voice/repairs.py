@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: repairs.py
 # Description: Repairs support for House Voice Manager.
 #              Creates a HA repair issue if script.ultra_tts is not found.
@@ -82,4 +82,48 @@ def raise_issue_event_speaker_missing(hass: HomeAssistant, event_id: str, speake
 def clear_issue_event_speaker_missing(hass: HomeAssistant, event_id: str) -> None:
     """Remove the speaker repair issue for one event, once its speakers are on the list."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_EVENT_SPEAKER_MISSING_PREFIX}{event_id}")
+
+
+ISSUE_INTEGRATION_DISCONNECTED_PREFIX = "integration_disconnected_"
+
+
+def raise_issue_integration_disconnected(hass: HomeAssistant, domain: str, name: str) -> None:
+    """Warn that a registered integration has not been in contact for two intervals."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_INTEGRATION_DISCONNECTED_PREFIX}{domain}",
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="integration_disconnected",
+        translation_placeholders={"name": name},
+    )
+
+
+def clear_issue_integration_disconnected(hass: HomeAssistant, domain: str) -> None:
+    """Remove the disconnected repair for one integration."""
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_INTEGRATION_DISCONNECTED_PREFIX}{domain}")
+
+
+ISSUE_SPEAKER_OFFLINE_PREFIX = "speaker_offline_"
+
+
+def raise_issue_speaker_offline(hass: HomeAssistant, entity_id: str, name: str) -> None:
+    """Warn that a speaker on the list has been offline for an hour or more."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_SPEAKER_OFFLINE_PREFIX}{entity_id}",
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="speaker_offline",
+        translation_placeholders={"name": name},
+    )
+
+
+def clear_issue_speaker_offline(hass: HomeAssistant, entity_id: str) -> None:
+    """Remove the offline repair for one speaker."""
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_SPEAKER_OFFLINE_PREFIX}{entity_id}")
 

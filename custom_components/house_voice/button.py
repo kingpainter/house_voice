@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker,
@@ -164,5 +164,5 @@ class HouseVoiceClearErrorButton(_DiagnosticButton):
     async def async_press(self) -> None:
         """Forget the last error."""
         runtime = self._entry.runtime_data
-        runtime.last_error = None
+        runtime.errors.clear()
         runtime.notify()

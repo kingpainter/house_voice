@@ -1,3 +1,23 @@
+## [4.8.0] - 2026-12-27
+
+Contract v2.7, wire contract unchanged. Diagnostics for finding problems: counts, last spoken time, recent errors, repairs and a clearer integration page.
+
+### Added
+- **Counts per integration.** Each registered integration has a count for every push result (`spoken`, `dry_run`, `dropped_quiet_hours`, `dropped_nobody_home`, `rejected`). They are kept with the registry, so they survive a restart, and are shown in the `counts` attribute of `sensor.house_voice_<name>_status`.
+- **`sensor.house_voice_<name>_last_spoken`** per integration: the time of its last spoken packet. Timestamp sensor, hidden by default.
+- **Recent errors.** `sensor.house_voice_last_error` keeps the last 10 rejections. Its `recent` attribute lists them, newest first. Cleared by the Clear Last Error button. Not kept across a restart.
+- **Repairs.** `integration_disconnected` when a registered integration has been silent for two intervals, and `speaker_offline` when a speaker on the list has been offline for 60 minutes. Both are checked once a minute and clear themselves when things recover. They are not kept across a restart.
+- **Diagnostics download** now includes `recent_errors`. Each integration in it carries its counts and last spoken time.
+
+### Changed
+- **Each integration has its own device** on the integration page, linked to the House Voice device. Its status and last spoken sensors are on that device.
+- **Speaker binary sensors are hidden by default.** `sensor.house_voice_speakers_online` lists the offline speakers in its attributes. Enable the binary sensors in the entity settings when they are needed.
+
+### Notes
+- The counts are per integration and count every answered push, including rejected ones. Unregistering an integration removes its counts.
+- The integration device stays in Home Assistant after an unregister until it is deleted there.
+- Not yet run in Home Assistant CI or in a browser. The registry, health and counter logic is tested without Home Assistant in `tests/test_registry.py` and `tests/test_diagnostics_state.py`.
+
 ## [4.7.1] - 2026-12-26
 
 Contract v2.7, wire contract unchanged. The panel shows the installed version.

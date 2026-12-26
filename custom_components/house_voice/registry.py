@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: registry.py
 # Description: Integration registry for House Voice Manager. The hello (register call), the
 #              time of last contact, and the status: waiting, connected or disconnected.
@@ -24,6 +24,12 @@ CONNECTED_WINDOW_INTERVALS = 2
 STATUS_WAITING = "waiting"
 STATUS_CONNECTED = "connected"
 STATUS_DISCONNECTED = "disconnected"
+
+# Counters per integration: one for each result a push can return (push.py).
+COUNT_KEYS = ("spoken", "dry_run", "dropped_quiet_hours", "dropped_nobody_home", "rejected")
+
+# The latest errors kept for the last error sensor, newest last.
+RECENT_ERRORS_MAX = 10
 
 _DOMAIN_RE = re.compile(r"^[a-z0-9_]+$")
 
@@ -104,6 +110,8 @@ def register(
         "contract": clean["contract"],
         "last_seen": now.isoformat(),
         "sends_briefings": bool(previous.get("sends_briefings", False)),
+        "last_spoken": previous.get("last_spoken"),
+        "counts": dict(previous.get("counts") or _empty_counts()),
     }
 
 
@@ -121,16 +129,44 @@ def touch(registry: dict[str, dict[str, Any]], domain: str, now: datetime) -> bo
     return True
 
 
-def mark_briefing_sent(registry: dict[str, dict[str, Any]], source: str) -> bool:
+def _empty_counts() -> dict[str, int]:
+    """A counter for each push result, all at zero."""
+    return {key: 0 for key in COUNT_KEYS}
+
+
+def mark_briefing_sent(
+    registry: dict[str, dict[str, Any]], source: str, now: datetime | None = None
+) -> bool:
     """Record that a registered integration has had a packet spoken.
 
-    Returns True when the registry changed and must be saved.
+    When now is given, it is also kept as the time of the last spoken packet.
+    Returns True the first time sends_briefings is set, so callers know it changed.
     """
     entry = registry.get(source)
-    if entry is None or entry.get("sends_briefings"):
+    if entry is None:
+        return False
+    if now is not None:
+        entry["last_spoken"] = now.isoformat()
+    if entry.get("sends_briefings"):
         return False
     entry["sends_briefings"] = True
     return True
+
+
+def count_result(registry: dict[str, dict[str, Any]], source: str, result: str) -> bool:
+    """Count one answered push by its result. Returns False when the source is not registered."""
+    entry = registry.get(source)
+    if entry is None:
+        return False
+    counts = entry.setdefault("counts", _empty_counts())
+    counts[result] = counts.get(result, 0) + 1
+    return True
+
+
+def push_error(errors: list[dict[str, Any]], source: str, error: str, now: datetime) -> None:
+    """Add a rejection to the recent errors and drop the oldest beyond RECENT_ERRORS_MAX."""
+    errors.append({"source": source, "error": error, "time": now.isoformat()})
+    del errors[:-RECENT_ERRORS_MAX]
 
 
 def status(
@@ -159,6 +195,8 @@ def list_rows(
             "version": entry["version"],
             "last_seen": entry["last_seen"],
             "sends_briefings": entry["sends_briefings"],
+            "last_spoken": entry.get("last_spoken"),
+            "counts": dict(entry.get("counts") or _empty_counts()),
             "status": status(entry, now, interval_seconds, domain in contacted),
         }
         for domain, entry in sorted(registry.items())

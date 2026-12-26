@@ -39,6 +39,14 @@
     "event_speaker_missing": {
       "title": "Event har højtalere, der ikke er valgt",
       "description": "{event_id} angiver højtalere, der ikke står på House Voices højtalerliste ({speakers}). Eventet spilles ikke. Vælg højtalerne i House Voice-indstillingerne, eller ret eventet."
+    },
+    "integration_disconnected": {
+      "title": "Integration er afbrudt",
+      "description": "{name} har ikke været i kontakt med House Voice i mere end to intervaller. Tjek at integrationen kører og kan nå House Voice."
+    },
+    "speaker_offline": {
+      "title": "Højttaler offline",
+      "description": "{name} har været offline i en time eller mere. Briefinger og events til den bliver ikke talt, før den er tilbage."
     }
   },
   "exceptions": {

@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: test_registry.py
 # Description: Unit tests for the integration registry (registry.py). Loads the module by
 #              file path so the tests run without Home Assistant installed.
@@ -170,7 +170,7 @@ def test_list_rows_shape_order_and_status():
     assert [row["domain"] for row in rows] == ["alpha", "zeta"]
     assert rows[0]["status"] == registry.STATUS_CONNECTED
     assert rows[1]["status"] == registry.STATUS_WAITING
-    assert set(rows[0]) == {"domain", "name", "version", "last_seen", "sends_briefings", "status"}
+    assert set(rows[0]) == {"domain", "name", "version", "last_seen", "sends_briefings", "last_spoken", "counts", "status"}
 
 
 # --- unlisted (speaker list, contract v2.2 section 6.4) --------------------

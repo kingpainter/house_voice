@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: diagnostics.py
 # Description: Diagnostics support for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].
@@ -53,6 +53,8 @@ async def async_get_config_entry_diagnostics(
         getattr(runtime, "contacted", set()),
     )
 
+    errors = list(getattr(runtime, "errors", []) or [])
+
     return {
         "version":            VERSION,
         "events_count":       len(event_ids),
@@ -67,4 +69,5 @@ async def async_get_config_entry_diagnostics(
         "interval_seconds":  interval,
         "speakers":           list(entry.options.get(CONF_SPEAKERS) or []),
         "integrations":       integrations,
+        "recent_errors":      list(reversed(errors)),
     }

@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Callable
 
 import voluptuous as vol
@@ -14,6 +15,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -49,15 +51,26 @@ from .const import (  # noqa: E402
 )
 from .push import RESULT_REJECTED, RESULT_SPOKEN  # noqa: E402
 from .registry import (  # noqa: E402
+    count_result,
+    list_rows,
     mark_briefing_sent,
+    push_error,
     register,
     touch,
     unregister,
     unsupported_contract_reason,
     validate_registration,
 )
-from .terms import rules  # noqa: E402
+from .terms import interval_seconds, rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
+from .health import disconnected_domains, track_speakers  # noqa: E402
+from .repairs import (  # noqa: E402
+    clear_issue_integration_disconnected,
+    clear_issue_speaker_offline,
+    raise_issue_integration_disconnected,
+    raise_issue_speaker_offline,
+)
+from .sensor import speaker_rows  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
@@ -89,9 +102,14 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.7.1): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.8.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
-    last_error: dict[str, Any] | None = None
+    # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    # Health checks (health.py): when each speaker went offline, and which repairs are raised
+    speaker_offline_since: dict[str, datetime] = field(default_factory=dict)
+    issued_integrations: set[str] = field(default_factory=set)
+    issued_speakers: set[str] = field(default_factory=set)
     # Called with the domain when an integration says hello for the first time
     on_new_integration: Callable[[str], None] | None = None
 
@@ -111,9 +129,34 @@ class HouseVoiceRuntimeData:
             listener()
 
     def record_error(self, source: str, error: str) -> None:
-        """Remember the latest rejected packet or hello, for the last error sensor."""
-        self.last_error = {"source": source, "error": error, "time": dt_util.utcnow().isoformat()}
+        """Remember a rejected packet or hello, for the last error sensor."""
+        push_error(self.errors, source, error, dt_util.utcnow())
         self.notify()
+
+
+def _check_health(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Once a minute: raise a repair for each integration that went silent and each speaker that
+    has been offline for an hour, and clear the repairs of those that have recovered."""
+    runtime = entry.runtime_data
+    now = dt_util.utcnow()
+
+    rows = list_rows(runtime.integrations, now, interval_seconds(entry.options), runtime.contacted)
+    disconnected = disconnected_domains(rows)
+    for domain in set(disconnected) - runtime.issued_integrations:
+        raise_issue_integration_disconnected(hass, domain, disconnected[domain])
+    for domain in runtime.issued_integrations - set(disconnected):
+        clear_issue_integration_disconnected(hass, domain)
+    runtime.issued_integrations = set(disconnected)
+
+    speakers = speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
+    names = {row["entity_id"]: row["name"] for row in speakers}
+    online = {row["entity_id"]: row["online"] for row in speakers}
+    long_offline = track_speakers(runtime.speaker_offline_since, online, now)
+    for speaker in long_offline - runtime.issued_speakers:
+        raise_issue_speaker_offline(hass, speaker, str(names.get(speaker, speaker)))
+    for speaker in runtime.issued_speakers - long_offline:
+        clear_issue_speaker_offline(hass, speaker)
+    runtime.issued_speakers = set(long_offline)
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -166,6 +209,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         activity=activity,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(
+        async_track_time_change(hass, lambda now: _check_health(hass, entry), second=0)
+    )
 
     # ── Register HA services ───────────────────────────────────────────────
 
@@ -339,8 +385,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         result = await engine.push_briefing(packet, call.data["speakers"], call.data["dry_run"])
         touch(runtime.integrations, source, dt_util.utcnow())
         runtime.contacted.add(source)
+        count_result(runtime.integrations, source, str(result.get("result")))
         if result.get("result") == RESULT_SPOKEN:
-            mark_briefing_sent(runtime.integrations, source)
+            mark_briefing_sent(runtime.integrations, source, dt_util.utcnow())
         if result.get("result") == RESULT_REJECTED:
             runtime.record_error(source, str(result.get("error", "rejected")))
         runtime.integrations_store.save_later()

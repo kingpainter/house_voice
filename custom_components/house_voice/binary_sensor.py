@@ -1,4 +1,4 @@
-# VERSION = "4.7.1"
+# VERSION = "4.8.0"
 # File: binary_sensor.py
 # Description: Binary sensor for House Voice Manager. On while the dry run mode option is on,
 #              so the state is visible on the integration page. Options changes reload the
@@ -53,6 +53,8 @@ class HouseVoiceSpeakerOnlineSensor(BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_should_poll = False
+    # Hidden by default: the House Voice Speakers Online sensor lists the offline ones
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, speaker: str) -> None:
         self._hass = hass

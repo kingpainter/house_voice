@@ -39,6 +39,14 @@
     "event_speaker_missing": {
       "title": "Event names speakers not on the list",
       "description": "{event_id} names speakers that are not on House Voice's speaker list ({speakers}). The event is not played. Choose the speakers in the House Voice options, or change the event."
+    },
+    "integration_disconnected": {
+      "title": "Integration disconnected",
+      "description": "{name} has not been in contact with House Voice for more than two intervals. Check that the integration is running and can reach House Voice."
+    },
+    "speaker_offline": {
+      "title": "Speaker offline",
+      "description": "{name} has been offline for an hour or more. Briefings and events sent to it will not be spoken until it is back."
     }
   },
   "exceptions": {
