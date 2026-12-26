@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 4.7.0
+// Version: 4.7.1
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.7.0";
+    this._version       = "4.7.1";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -163,6 +163,9 @@ class HouseVoicePanel extends HTMLElement {
     const first = !this._hass;
     const prevToday = this._hass?.states?.["sensor.house_voice_today"]?.state;
     this._hass = h;
+    // The version comes from the integration, so the header matches the installed build.
+    const hvVersion = h?.states?.["sensor.house_voice_state"]?.attributes?.version;
+    if (hvVersion) this._version = hvVersion;
     if (first) this._load();
     else if (h.states?.["sensor.house_voice_today"]?.state !== prevToday) this._refreshToday();
   }

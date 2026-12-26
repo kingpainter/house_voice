@@ -1,4 +1,4 @@
-# VERSION = "4.7.0"
+# VERSION = "4.7.1"
 # File: groups.py
 # Description: Speaker group storage for House Voice Manager.
 #              Groups map a friendly name to a list of media_player entity IDs.

@@ -1,4 +1,4 @@
-# VERSION = "4.7.0"
+# VERSION = "4.7.1"
 """Learn arrival and departure habits per person, weekday and hour.
 
 Plain counting, no machine learning. For each person, kind (arrive/depart),

@@ -1,3 +1,11 @@
+## [4.7.1] - 2026-12-26
+
+Contract v2.7, wire contract unchanged. The panel shows the installed version.
+
+### Changed
+- **Panel header version** comes from `sensor.house_voice_state`, attribute `version`, so it matches the installed build. The hardcoded value stays as a fallback.
+- `sensor.house_voice_state` has a new attribute `version`. Integrations may read it. Nothing in the contract changes.
+
 ## [4.7.0] - 2026-12-26
 
 Contract v2.7, wire contract unchanged. Diagnostics on the integration page.

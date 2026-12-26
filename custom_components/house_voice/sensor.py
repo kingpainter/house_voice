@@ -1,4 +1,4 @@
-# VERSION = "4.7.0"
+# VERSION = "4.7.1"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py).
@@ -194,6 +194,7 @@ class HouseVoiceStateSensor(SensorEntity):
             if runtime is not None else []
         )
         return {
+            "version": VERSION,
             "supported_contracts": [REGISTRY_CONTRACT],
             "interval": interval,
             "rules": rules(self._entry.options),
