@@ -3,6 +3,7 @@
 Easier to act on, easier to start, and ready for other users.
 
 ### Added
+- Lovelace card text moved to translations (`card` section in da.json and en.json); English stays the fallback in the card.
 - Integrations tab: speakers are grouped in room cards in a responsive grid (five columns on wide screens).
 - Panel header logo now loads the brand icon (`brand/icon@2x.png`) from a static path instead of an embedded base64 image.
 - Panel icons are now pure MDI (`<ha-icon icon="mdi:...">`); emoji and symbol icons were removed from the panel and the Lovelace card.

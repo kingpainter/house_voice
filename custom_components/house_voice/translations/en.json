@@ -488,5 +488,27 @@
     "{n} waiting for acknowledgement": "{n} waiting for acknowledgement",
     "{n} waiting for contact": "{n} waiting for contact",
     "— No area —": "— No area —"
+  },
+  "card": {
+    "title": "House Voice",
+    "placeholder": "Write a message…",
+    "loadingSpeakers": "Loading speakers…",
+    "noSpeakers": "No speakers found",
+    "couldNotLoad": "Could not load speakers",
+    "send": "Play",
+    "acknowledge": "Acknowledge",
+    "info": "Info",
+    "normal": "Normal",
+    "critical": "Critical",
+    "writeFirst": "Write a message first.",
+    "chooseSpeaker": "Choose at least one speaker.",
+    "sent": "Sent ",
+    "acknowledged": "Acknowledged ",
+    "error": "Error",
+    "state": "House",
+    "health": "Health",
+    "healthOk": "OK",
+    "healthWarn": "Warning",
+    "healthFail": "Failed"
   }
 }

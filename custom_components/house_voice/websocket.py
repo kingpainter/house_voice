@@ -168,15 +168,20 @@ def ws_get_integrations(
 _TRANSLATIONS_DIR = Path(__file__).parent / "translations"
 
 
-def _load_panel_strings(lang: str) -> dict[str, str]:
-    """Read the "panel" section of translations/<lang>.json, falling back to English."""
+def _load_section(lang: str, section: str) -> dict[str, str]:
+    """Read one section of translations/<lang>.json, falling back to English."""
     for candidate in (lang, "en"):
         try:
             data = _json.loads((_TRANSLATIONS_DIR / f"{candidate}.json").read_text(encoding="utf-8"))
-            return data.get("panel", {})
+            return data.get(section, {})
         except (OSError, ValueError):
             continue
     return {}
+
+
+def _load_panel_strings(lang: str) -> dict[str, str]:
+    """Read the "panel" section of translations/<lang>.json, falling back to English."""
+    return _load_section(lang, "panel")
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_panel_strings"})
@@ -186,11 +191,12 @@ async def ws_get_panel_strings(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any]
 ) -> None:
-    """Return the panel text for the user's language."""
+    """Return the panel and card text for the user's language."""
     language = str(getattr(connection, "language", None) or hass.config.language or "en")
     lang = "da" if language.startswith("da") else "en"
     strings = await hass.async_add_executor_job(_load_panel_strings, lang)
-    connection.send_result(msg["id"], {"language": lang, "strings": strings})
+    card = await hass.async_add_executor_job(_load_section, lang, "card")
+    connection.send_result(msg["id"], {"language": lang, "strings": strings, "card": card})
 
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_media_players"})

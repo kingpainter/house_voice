@@ -30,3 +30,12 @@ def test_english_maps_each_key_to_itself():
 def test_dynamic_hint_keeps_its_placeholder():
     key = "Give {names} an area, so announcements can be sent by room."
     assert "{names}" in _panel("da.json")[key]
+
+
+def _card(name: str) -> dict[str, str]:
+    return json.loads((TRANSLATIONS / name).read_text(encoding="utf-8"))["card"]
+
+
+def test_card_en_and_da_have_the_same_keys_and_danish_is_filled_in():
+    assert set(_card("en.json")) == set(_card("da.json"))
+    assert [k for k, v in _card("da.json").items() if not v.strip()] == []

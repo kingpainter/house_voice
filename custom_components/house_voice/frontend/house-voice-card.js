@@ -7,53 +7,30 @@
 //   speakers: [ "group:all_rooms" ]
 //   ack_event: dishwasher_done   # optional: shows an "Acknowledge" button
 //
-// English is the default. Danish is used when Home Assistant's language is Danish.
+// English is the default. Danish text comes from the integration's translations.
 
-const HV_STRINGS = {
-  en: {
-    title: "House Voice",
-    placeholder: "Write a message…",
-    loadingSpeakers: "Loading speakers…",
-    noSpeakers: "No speakers found",
-    couldNotLoad: "Could not load speakers",
-    send: "Play",
-    acknowledge: "Acknowledge",
-    info: "Info",
-    normal: "Normal",
-    critical: "Critical",
-    writeFirst: "Write a message first.",
-    chooseSpeaker: "Choose at least one speaker.",
-    sent: "Sent ",
-    acknowledged: "Acknowledged ",
-    error: "Error",
-    state: "House",
-    health: "Health",
-    healthOk: "OK",
-    healthWarn: "Warning",
-    healthFail: "Failed",
-  },
-  da: {
-    title: "House Voice",
-    placeholder: "Skriv en besked…",
-    loadingSpeakers: "Indlæser højttalere…",
-    noSpeakers: "Ingen højttalere fundet",
-    couldNotLoad: "Kunne ikke hente højttalere",
-    send: "Afspil",
-    acknowledge: "Kvittér",
-    info: "Info",
-    normal: "Normal",
-    critical: "Critical",
-    writeFirst: "Skriv en besked først.",
-    chooseSpeaker: "Vælg mindst én højttaler.",
-    sent: "Sendt ",
-    acknowledged: "Kvitteret ",
-    error: "Fejl",
-    state: "Hus",
-    health: "Helbred",
-    healthOk: "OK",
-    healthWarn: "Advarsel",
-    healthFail: "Fejl",
-  },
+// English fallback. Danish comes from translations/da.json (section "card") via house_voice/get_panel_strings.
+const HV_STRINGS_EN = {
+  title: "House Voice",
+  placeholder: "Write a message…",
+  loadingSpeakers: "Loading speakers…",
+  noSpeakers: "No speakers found",
+  couldNotLoad: "Could not load speakers",
+  send: "Play",
+  acknowledge: "Acknowledge",
+  info: "Info",
+  normal: "Normal",
+  critical: "Critical",
+  writeFirst: "Write a message first.",
+  chooseSpeaker: "Choose at least one speaker.",
+  sent: "Sent ",
+  acknowledged: "Acknowledged ",
+  error: "Error",
+  state: "House",
+  health: "Health",
+  healthOk: "OK",
+  healthWarn: "Warning",
+  healthFail: "Failed",
 };
 
 class HouseVoiceCard extends HTMLElement {
@@ -66,10 +43,9 @@ class HouseVoiceCard extends HTMLElement {
     this._render();
   }
 
-  // The card's own strings, in Danish when Home Assistant is set to Danish, else English
+  // The card's text: the integration's translation when loaded, else the English fallback
   _t(key) {
-    const lang = String(this._hass?.language || "en").startsWith("da") ? "da" : "en";
-    return (HV_STRINGS[lang] && HV_STRINGS[lang][key]) || HV_STRINGS.en[key] || key;
+    return this._cardStrings?.[key] || HV_STRINGS_EN[key] || key;
   }
 
   set hass(hass) {
@@ -90,10 +66,12 @@ class HouseVoiceCard extends HTMLElement {
 
   async _loadOptions() {
     try {
-      const [groups, players] = await Promise.all([
+      const [groups, players, strings] = await Promise.all([
         this._hass.callWS({ type: "house_voice/get_groups" }),
         this._hass.callWS({ type: "house_voice/get_media_players" }),
+        this._hass.callWS({ type: "house_voice/get_panel_strings" }).catch(() => ({})),
       ]);
+      this._cardStrings = strings.card || {};
       const options = [];
       Object.keys(groups.groups || {}).forEach(name =>
         options.push({ value: `group:${name}`, label: `${name}` }));

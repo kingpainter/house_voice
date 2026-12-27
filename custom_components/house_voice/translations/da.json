@@ -488,5 +488,27 @@
     "{n} waiting for acknowledgement": "{n} venter på kvittering",
     "{n} waiting for contact": "{n} venter på kontakt",
     "— No area —": "— Ingen område —"
+  },
+  "card": {
+    "title": "House Voice",
+    "placeholder": "Skriv en besked…",
+    "loadingSpeakers": "Indlæser højttalere…",
+    "noSpeakers": "Ingen højttalere fundet",
+    "couldNotLoad": "Kunne ikke hente højttalere",
+    "send": "Afspil",
+    "acknowledge": "Kvittér",
+    "info": "Info",
+    "normal": "Normal",
+    "critical": "Kritisk",
+    "writeFirst": "Skriv en besked først.",
+    "chooseSpeaker": "Vælg mindst én højttaler.",
+    "sent": "Sendt ",
+    "acknowledged": "Kvitteret ",
+    "error": "Fejl",
+    "state": "Hus",
+    "health": "Helbred",
+    "healthOk": "OK",
+    "healthWarn": "Advarsel",
+    "healthFail": "Fejl"
   }
 }
