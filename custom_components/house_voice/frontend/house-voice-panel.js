@@ -121,6 +121,9 @@ function addTooltipToClass(root, className, tooltip) {
 }
 
 
+// Material Design Icon element. Used instead of emoji so the icons match Home Assistant.
+const hvIcon = (name) => `<ha-icon icon="${name}"></ha-icon>`;
+
 // Integrations tab text (English). Translations are in translations/da.json under "panel".
 const HV_INT_EN = {
   "attention": "Needs attention ({n})",
@@ -320,11 +323,11 @@ class HouseVoicePanel extends HTMLElement {
     return `
       <div class="today-grid">
         <div class="today-col">
-          <h3 class="today-col-title">📋 Events <span class="today-count">${events.length}</span></h3>
+          <h3 class="today-col-title">${hvIcon("mdi:clipboard-text-outline")} Events <span class="today-count">${events.length}</span></h3>
           ${events.length ? events.map(e => this._todayEventHTML(e)).join("") : `<div class="today-empty">No events today.</div>`}
         </div>
         <div class="today-col">
-          <h3 class="today-col-title">📢 Briefings <span class="today-count">${briefings.length}</span></h3>
+          <h3 class="today-col-title">${hvIcon("mdi:bullhorn")} Briefings <span class="today-count">${briefings.length}</span></h3>
           ${briefings.length ? this._todayBriefingsHTML(briefings) : `<div class="today-empty">No briefings today.</div>`}
         </div>
       </div>`;
@@ -370,7 +373,7 @@ class HouseVoicePanel extends HTMLElement {
 
   _resultBadge(result) {
     const map = {
-      spoken:                     ["Afspillet", "spoken"],
+      spoken:                     ["Played", "spoken"],
       dry_run:                    ["Dry run", "dry"],
       blocked_quiet_hours:        ["Quiet hours", "blocked"],
       blocked_nobody_home:        ["Nobody home", "blocked"],
@@ -443,7 +446,7 @@ class HouseVoicePanel extends HTMLElement {
       await this._hass.callService("homeassistant", "reload_config_entry", {
         entry_id: entryId,
       });
-      this._notify("♻️ House Voice reloaded");
+      this._notify(`${hvIcon("mdi:restart")} House Voice reloaded`);
       setTimeout(() => this._load(), 1500);
     } catch (e) {
       this._notify(`${this._tr("Error reloading")}: ${e.message || e}`, "error");
@@ -513,7 +516,7 @@ class HouseVoicePanel extends HTMLElement {
       clearTimeout(timeout);
       await this._loadEvents();
       this._closeForm();
-      this._notify(`Event '${eventId}' gemt ✓`);
+      this._notify(`${this._tr("Event")} '${eventId}' ${this._tr("saved")}`);
     } catch (e) {
       clearTimeout(timeout);
       this._notify(`${this._tr("Error")}: ${e.message || e}`, "error");
@@ -532,7 +535,7 @@ class HouseVoicePanel extends HTMLElement {
   async _test(id) {
     try {
       await this._hass.callWS({ type: "house_voice/test_event", event_id: id });
-      this._notify(`▶ '${id}' afspilles...`);
+      this._notify(`'${id}' ${this._tr("playing...")}`);
     } catch (e) { this._notify(`${this._tr("Error")}: ${e.message || e}`, "error"); }
   }
 
@@ -566,7 +569,7 @@ class HouseVoicePanel extends HTMLElement {
       });
       await this._loadConditions();
       this._closeCondForm();
-      this._notify(`${this._tr("Condition")} '${label}' ${this._tr("saved")} ✓`);
+      this._notify(`${this._tr("Condition")} '${label}' ${this._tr("saved")} `);
     } catch (e) {
       this._notify(`${this._tr("Error")}: ${e.message || e}`, "error");
     } finally { this._saving = false; this._updateUI(); }
@@ -606,7 +609,7 @@ class HouseVoicePanel extends HTMLElement {
       });
       await this._loadGroups();
       this._closeGroupForm();
-      this._notify(`Gruppe '${name}' gemt ✓`);
+      this._notify(`${this._tr("Group")} '${name}' ${this._tr("saved")}`);
     } catch (e) {
       this._notify(`${this._tr("Error")}: ${e.message || e}`, "error");
     } finally { this._saving = false; this._updateUI(); }
@@ -677,11 +680,11 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   _metaBadgesHTML(ev) {
-    const area = ev.area ? `<span class="badge badge-area" title="Area">🏠 ${this._esc(this._areaName(ev.area))}</span>` : "";
+    const area = ev.area ? `<span class="badge badge-area" title="Area">${this._esc(this._areaName(ev.area))}</span>` : "";
     const tags = (ev.tags || []).map(t => `<span class="badge badge-tag">#${this._esc(t)}</span>`).join("");
     const n = (ev.variants || []).length;
-    const variants = n ? `<span class="badge badge-tag" title="Alternative messages">🎲 ${n + 1} varianter</span>` : "";
-    const repeat = ev.repeat_until_ack ? `<span class="badge badge-cond" title="Repeats until acknowledged">🔁 Acknowledgement</span>` : "";
+    const variants = n ? `<span class="badge badge-tag" title="Alternative messages">${this._tr("{n} variants").replace("{n}", n + 1)}</span>` : "";
+    const repeat = ev.repeat_until_ack ? `<span class="badge badge-cond" title="Repeats until acknowledged">Acknowledgement</span>` : "";
     return area + tags + variants + repeat;
   }
 
@@ -694,7 +697,7 @@ class HouseVoicePanel extends HTMLElement {
     const a    = document.createElement("a");
     a.href = url; a.download = "house_voice_events.json"; a.click();
     URL.revokeObjectURL(url);
-    this._notify("Events eksporteret ✓");
+    this._notify("Events exported");
   }
 
   _importEvents() {
@@ -725,9 +728,9 @@ class HouseVoicePanel extends HTMLElement {
         const results = await Promise.allSettled(promises);
         results.forEach(r => { if (r.status === "fulfilled") count++; else failed++; });
         await this._loadEvents();
-        const msg = failed > 0 ? `${count} importeret, ${failed} fejlede ⚠️` : `${count} events importeret ✓`;
+        const msg = failed > 0 ? this._tr("{n} imported, {f} failed").replace("{n}", count).replace("{f}", failed) : this._tr("{n} events imported").replace("{n}", count);
         this._notify(msg);
-      } catch (err) { this._notify(`Import fejlede: ${err.message || err}`, "error"); }
+      } catch (err) { this._notify(`${this._tr("Import failed")}: ${err.message || err}`, "error"); }
     };
     input.click();
   }
@@ -741,7 +744,7 @@ class HouseVoicePanel extends HTMLElement {
   }
 
   _priorityLabel(p) {
-    return { info: "🎵 Info", normal: "🔔 Normal", critical: "🚨 Critical" }[p] || p;
+    return { info: `${hvIcon("mdi:music-note")} Info`, normal: `${hvIcon("mdi:bell-outline")} Normal`, critical: `${hvIcon("mdi:alert-octagon")} Critical` }[p] || p;
   }
 
   _priorityColor(p) {
@@ -750,8 +753,8 @@ class HouseVoicePanel extends HTMLElement {
 
   _statusLabel(s) {
     return {
-      spoken:              { label: "Afspillet",    color: "#10b981" },
-      blocked_spam:        { label: "Spam-filter",  color: "#f59e0b" },
+      spoken:              { label: "Played",    color: "#10b981" },
+      blocked_spam:        { label: "Spam filter",  color: "#f59e0b" },
       blocked_quiet_hours: { label: "Quiet timer", color: "#8b5cf6" },
       blocked_condition:   { label: "Condition",   color: "#6b7280" },
     }[s] || { label: s, color: "#94a3b8" };
@@ -774,15 +777,15 @@ class HouseVoicePanel extends HTMLElement {
     const sensorState = this._hass?.states?.["sensor.house_voice_today"];
     const todayCount  = sensorState ? sensorState.state : "–";
     const quietLabel  = quietActive
-      ? `<span class="stat-pill pill-quiet">🌙 Quiet timer active</span>`
-      : `<span class="stat-pill pill-ok">☀️ Aktiv</span>`;
+      ? `<span class="stat-pill pill-quiet">${hvIcon("mdi:weather-night")} Quiet timer active</span>`
+      : `<span class="stat-pill pill-ok">${hvIcon("mdi:weather-sunny")} Aktiv</span>`;
 
     return `
       <div class="stats-bar">
-        <span class="stat-pill pill-neutral">📦 ${eventCount} events</span>
-        <span class="stat-pill pill-neutral">🔈 ${groupCount} grupper</span>
-        <span class="stat-pill pill-neutral" title="${this._esc(homeNames.join(", "))}">🏠 ${homeNames.length ? `${homeNames.length} ${this._tr("people at home")}` : this._tr("nobody home")}</span>
-        <span class="stat-pill pill-accent">📊 ${todayCount} i dag</span>
+        <span class="stat-pill pill-neutral">${hvIcon("mdi:package-variant-closed")} ${this._tr("{n} events").replace("{n}", eventCount)}</span>
+        <span class="stat-pill pill-neutral">${hvIcon("mdi:speaker-multiple")} ${this._tr("{n} groups").replace("{n}", groupCount)}</span>
+        <span class="stat-pill pill-neutral" title="${this._esc(homeNames.join(", "))}">${homeNames.length ? `${homeNames.length} ${this._tr("people at home")}` : this._tr("nobody home")}</span>
+        <span class="stat-pill pill-accent">${hvIcon("mdi:chart-bar")} ${this._tr("{n} today").replace("{n}", todayCount)}</span>
         ${quietLabel}
       </div>
     `;
@@ -807,18 +810,18 @@ class HouseVoicePanel extends HTMLElement {
     const filtered = this._filteredEvents();
     const ids = Object.keys(filtered);
     if (!Object.keys(this._events).length)
-      return `<div class="empty">No voice events yet.<br>Press <strong>＋ Add event</strong> to get started.</div>`;
+      return `<div class="empty">No voice events yet.<br>Press <strong>${hvIcon("mdi:plus")} Add event</strong> to get started.</div>`;
     if (!ids.length)
       return `<div class="empty">No events match "<strong>${this._esc(this._searchQuery)}</strong>".</div>`;
 
     const eventCards = ids.map(id => {
       const ev = filtered[id];
       const speakers = (ev.speakers || []).map(s =>
-        s.startsWith("group:") ? `🔈 ${s.replace("group:", "")}` : s
+        s.startsWith("group:") ? `${hvIcon("mdi:speaker-multiple")} ${s.replace("group:", "")}` : s
       ).join(", ");
       const priColor  = this._priorityColor(ev.priority);
       const condBadge = (ev.conditions && ev.conditions.length)
-        ? `<span class="badge badge-cond" title="${ev.conditions.map(c => this._conditions[c]?.label || c).join(' ∧ ')}">⚡ ${ev.conditions.length} betingelse${ev.conditions.length > 1 ? 'r' : ''}</span>`
+        ? `<span class="badge badge-cond" title="${ev.conditions.map(c => this._conditions[c]?.label || c).join(' ∧ ')}">${this._tr(ev.conditions.length > 1 ? "{n} conditions" : "{n} condition").replace("{n}", ev.conditions.length)}</span>`
         : "";
       return `
         <div class="event-card">
@@ -832,13 +835,13 @@ class HouseVoicePanel extends HTMLElement {
           </div>
           <div class="event-message">${this._esc(ev.message)}</div>
           <div class="event-meta">
-            <span class="event-speakers">📢 ${this._esc(speakers || "–")}</span>
-            <span class="event-volume">🔊 ${Math.round((ev.volume || 0.35) * 100)}%</span>
+            <span class="event-speakers">${hvIcon("mdi:bullhorn")} ${this._esc(speakers || "–")}</span>
+            <span class="event-volume">${hvIcon("mdi:volume-high")} ${Math.round((ev.volume || 0.35) * 100)}%</span>
           </div>
           <div class="event-actions">
-            <button class="btn btn-test" title="Play event with test data" data-id="${this._esc(id)}">▶ Test</button>
-            <button class="btn btn-edit" title="Edit event details" data-id="${this._esc(id)}">✎ Edit</button>
-            <button class="btn btn-delete" title="Delete event permanently" data-id="${this._esc(id)}">✕ Delete</button>
+            <button class="btn btn-test" title="Play event with test data" data-id="${this._esc(id)}">Test</button>
+            <button class="btn btn-edit" title="Edit event details" data-id="${this._esc(id)}">Edit</button>
+            <button class="btn btn-delete" title="Delete event permanently" data-id="${this._esc(id)}">Delete</button>
           </div>
         </div>`;
     }).join("");
@@ -851,7 +854,7 @@ class HouseVoicePanel extends HTMLElement {
   _groupListHTML() {
     const ids = Object.keys(this._groups);
     if (!ids.length)
-      return `<div class="empty">No groups yet.<br>Press <strong>＋ Add group</strong> to create one.</div>`;
+      return `<div class="empty">No groups yet.<br>Press <strong>${hvIcon("mdi:plus")} Add group</strong> to create one.</div>`;
 
     return ids.map(id => {
       const g = this._groups[id];
@@ -861,15 +864,15 @@ class HouseVoicePanel extends HTMLElement {
           <div class="event-top">
             <div class="event-id">group:${this._esc(id)}</div>
             <span class="badge" style="background:rgba(20,184,166,0.12);color:#14b8a6;border:1px solid rgba(20,184,166,0.3)">
-              🔈 ${this._esc(g.name || id)}
+              ${hvIcon("mdi:speaker-multiple")} ${this._esc(g.name || id)}
             </span>
           </div>
           <div class="event-meta">
-            <span class="event-speakers">📢 ${this._esc(speakers || "–")}</span>
+            <span class="event-speakers">${hvIcon("mdi:bullhorn")} ${this._esc(speakers || "–")}</span>
           </div>
           <div class="event-actions">
-            <button class="btn btn-edit btn-edit-group"    data-id="${this._esc(id)}">✎ Edit</button>
-            <button class="btn btn-delete btn-delete-group" title="Delete group permanently" data-id="${this._esc(id)}">✕ Delete</button>
+            <button class="btn btn-edit btn-edit-group"    data-id="${this._esc(id)}">${hvIcon("mdi:pencil")} Edit</button>
+            <button class="btn btn-delete btn-delete-group" title="Delete group permanently" data-id="${this._esc(id)}">Delete</button>
           </div>
         </div>`;
     }).join("");
@@ -1031,7 +1034,7 @@ class HouseVoicePanel extends HTMLElement {
     const speakerRow = (s) => {
       const q = s.quiet;
       const pad = (h) => String(h).padStart(2, "0");
-      const quiet = q ? `<span class="hv-chip">🌙 ${pad(q.start)}–${pad(q.end)}</span>` : "";
+      const quiet = q ? `<span class="hv-chip">${hvIcon("mdi:weather-night")} ${pad(q.start)}–${pad(q.end)}</span>` : "";
       return `
         <div class="hv-row ${s.online ? "" : "off"}">
           <span class="hv-dot ${s.online ? "ok" : "bad"}"></span>
@@ -1063,6 +1066,7 @@ class HouseVoicePanel extends HTMLElement {
 
   _integrationsCss() {
     return `
+      ha-icon { --mdc-icon-size: 1.05em; vertical-align: -0.18em; }
       .integrations-tab { max-width: 880px; }
       .hv-summary { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
       .hv-pill { font-weight:600; font-size:13px; padding:6px 12px; border-radius:20px; }
@@ -1113,18 +1117,18 @@ class HouseVoicePanel extends HTMLElement {
 
   _historyStatusLabel(status) {
     const map = {
-      spoken:                     ["✓ Afspillet", "#10b981"],
-      dry_run:                    ["◌ Dry run", "#94a3b8"],
-      blocked_quiet_hours:        ["🌙 Quiet hours", "#f59e0b"],
-      blocked_nobody_home:        ["🏠 Nobody home", "#f59e0b"],
-      blocked_spam:               ["⏱ Spam-filter", "#f59e0b"],
-      blocked_condition:          ["⛔ Condition", "#f59e0b"],
-      blocked_speaker_not_listed: ["✕ Speaker not on the list", "#ef4444"],
-      repeat_exhausted:           ["✕ Gentagelser slut", "#ef4444"],
-      acknowledged:               ["✓ Kvitteret", "#14b8a6"],
+      spoken:                     ["mdi:check", "Played", "#10b981"],
+      dry_run:                    ["mdi:circle-outline", "Dry run", "#94a3b8"],
+      blocked_quiet_hours:        ["mdi:weather-night", "Quiet hours", "#f59e0b"],
+      blocked_nobody_home:        ["mdi:home-outline", "Nobody home", "#f59e0b"],
+      blocked_spam:               ["mdi:timer-outline", "Spam filter", "#f59e0b"],
+      blocked_condition:          ["mdi:cancel", "Condition", "#f59e0b"],
+      blocked_speaker_not_listed: ["mdi:close", "Speaker not on the list", "#ef4444"],
+      repeat_exhausted:           ["mdi:close", "Repeats exhausted", "#ef4444"],
+      acknowledged:               ["mdi:check", "Acknowledged", "#14b8a6"],
     };
-    const [label, color] = map[status] || [status, "#94a3b8"];
-    return { label, color };
+    const [icon, label, color] = map[status] || ["mdi:help-circle-outline", status, "#94a3b8"];
+    return { icon, label, color };
   }
 
   _historyHTML() {
@@ -1143,14 +1147,14 @@ class HouseVoicePanel extends HTMLElement {
       return `
         <div class="hist-row" data-status="${this._esc(h.status)}" data-search="${this._esc(key)}">
           <div class="hist-time">${this._esc(when)}</div>
-          <div class="hist-status" style="color:${st.color}">${this._esc(st.label)}</div>
+          <div class="hist-status" style="color:${st.color}">${hvIcon(st.icon)} ${this._esc(st.label)}</div>
           <div class="hist-main"><span class="hist-id">${this._esc(h.event_id)}</span>${text}</div>
         </div>`;
     }).join("");
     return `
       <div class="hist-tools">
         <input class="search-input" id="hist-search" type="search"
-          placeholder="🔍 Search event ID or text..." value="${this._esc(this._hq)}">
+          placeholder="Search event ID or text..." value="${this._esc(this._hq)}">
         <select class="filter-select" id="hist-status">
           <option value="" ${this._hs ? "" : "selected"}>All statuses</option>
           ${options}
@@ -1195,12 +1199,12 @@ class HouseVoicePanel extends HTMLElement {
 
   _getStatusIcon(status) {
     const icons = {
-      'completed': '✓',
-      'failed': '✗',
-      'in_progress': '⟳',
-      'blocked_condition': '⊘'
+      completed: hvIcon("mdi:check"),
+      failed: hvIcon("mdi:close"),
+      in_progress: hvIcon("mdi:reload"),
+      blocked_condition: hvIcon("mdi:cancel"),
     };
-    return icons[status] || '?';
+    return icons[status] || hvIcon("mdi:help-circle-outline");
   }
 
   _speakerCheckboxesHTML(selected) {
@@ -1210,7 +1214,7 @@ class HouseVoicePanel extends HTMLElement {
       return `
         <label class="speaker-label">
           <input type="checkbox" class="f-speaker" value="${this._esc(val)}" ${checked}>
-          <span class="speaker-name">🔈 ${this._esc(g.name || gid)}</span>
+          <span class="speaker-name">${hvIcon("mdi:speaker-multiple")} ${this._esc(g.name || gid)}</span>
           <span class="speaker-entity">group:${this._esc(gid)}</span>
         </label>`;
     });
@@ -1273,16 +1277,16 @@ class HouseVoicePanel extends HTMLElement {
     const rows = entries.map(([id, p]) => `
       <div class="pending-card">
         <div><strong>${this._esc(id)}</strong> gentages hver ${p.interval} sek. (${p.count}/${p.max})</div>
-        <div class="card-actions"><button class="btn-small" data-ack="${this._esc(id)}">✔ Acknowledge</button></div>
+        <div class="card-actions"><button class="btn-small" data-ack="${this._esc(id)}">${hvIcon("mdi:check")} Acknowledge</button></div>
       </div>`).join("");
-    return `<div class="pending-block"><div class="hint"><strong>⏳ Waiting for acknowledgement</strong></div>${rows}</div>`;
+    return `<div class="pending-block"><div class="hint"><strong>${hvIcon("mdi:timer-sand")} Waiting for acknowledgement</strong></div>${rows}</div>`;
   }
 
   async _acknowledge(eventId) {
     try {
       await this._hass.callWS({ type: "house_voice/acknowledge", event_id: eventId });
       await this._loadPending();
-      this._notify(`'${eventId}' kvitteret ✓`);
+      this._notify(`'${eventId}' ${this._tr("acknowledged")}`);
     } catch (e) {
       this._notify(`${this._tr("Error")}: ${e.message || e}`, "error");
     }
@@ -1293,7 +1297,7 @@ class HouseVoicePanel extends HTMLElement {
     return `
       <div class="cond-lib-section">
         <div class="cond-lib-header">
-          <span class="section-title">⚡ Condition library</span>
+          <span class="section-title">${hvIcon("mdi:flash")} Condition library</span>
           <button class="btn btn-add-sm" id="btn-add-cond">+ Add condition</button>
         </div>
         ${!ids.length
@@ -1307,7 +1311,7 @@ class HouseVoicePanel extends HTMLElement {
                     <span class="cond-meta">${this._esc(c.entity_id)} = <code class="cond-code">${this._esc(c.state)}</code></span>
                   </div>
                   <div class="cond-row-actions">
-                    <button class="btn btn-edit btn-edit-cond" data-id="${this._esc(id)}">✎</button>
+                    <button class="btn btn-edit btn-edit-cond" data-id="${this._esc(id)}">${hvIcon("mdi:pencil")} </button>
                     <button class="btn btn-delete btn-delete-cond" data-id="${this._esc(id)}">×</button>
                   </div>
                 </div>`;
@@ -1331,7 +1335,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="form-card">
           <div class="form-header">
             <span class="form-title">${this._esc(title)}</span>
-            <button class="close-btn" id="close-cond-form">✕</button>
+            <button class="close-btn" id="close-cond-form">${hvIcon("mdi:close")} </button>
           </div>
           <div class="form-body">
             <div class="field">
@@ -1365,7 +1369,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="form-footer">
             <button class="btn btn-cancel" id="cancel-cond-form">Cancel</button>
             <button class="btn btn-save" id="save-cond-form" ${this._saving ? "disabled" : ""}>
-              ${this._saving ? "Savemer..." : "💾 Save"}
+              ${this._saving ? "Saving..." : `${hvIcon("mdi:content-save")} Save`}
             </button>
           </div>
         </div>
@@ -1414,7 +1418,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="form-card">
           <div class="form-header">
             <span class="form-title">${this._esc(title)}</span>
-            <button class="close-btn" id="close-form">✕</button>
+            <button class="close-btn" id="close-form">${hvIcon("mdi:close")} </button>
           </div>
           <div class="form-body">
             <div class="field ${this._errors.eventId ? 'error' : ''}">
@@ -1450,9 +1454,9 @@ class HouseVoicePanel extends HTMLElement {
             <div class="field">
               <label class="field-label">Priority</label>
               <select class="f-priority input">
-                <option value="info"     ${pri === "info"     ? "selected" : ""}>🎵 Info – duck musik</option>
-                <option value="normal"   ${pri === "normal"   ? "selected" : ""}>🔔 Normal</option>
-                <option value="critical" ${pri === "critical" ? "selected" : ""}>🚨 Critical – altid igennem</option>
+                <option value="info"     ${pri === "info"     ? "selected" : ""}>Info – duck musik</option>
+                <option value="normal"   ${pri === "normal"   ? "selected" : ""}>Normal</option>
+                <option value="critical" ${pri === "critical" ? "selected" : ""}>Critical – altid igennem</option>
               </select>
             </div>
             <div class="field">
@@ -1472,7 +1476,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="form-footer">
             <button class="btn btn-cancel" id="cancel-form" title="Cancel without saving">Cancel</button>
             <button class="btn btn-save" id="save-form" title="Save changes" ${this._saving ? "disabled" : ""}>
-              ${this._saving ? "Savemer..." : "💾 Save"}
+              ${this._saving ? "Saving..." : `${hvIcon("mdi:content-save")} Save`}
             </button>
           </div>
         </div>
@@ -1494,7 +1498,7 @@ class HouseVoicePanel extends HTMLElement {
         <div class="form-card">
           <div class="form-header">
             <span class="form-title">${this._esc(title)}</span>
-            <button class="close-btn" id="close-group-form">✕</button>
+            <button class="close-btn" id="close-group-form">${hvIcon("mdi:close")} </button>
           </div>
           <div class="form-body">
             <div class="field">
@@ -1516,7 +1520,7 @@ class HouseVoicePanel extends HTMLElement {
           <div class="form-footer">
             <button class="btn btn-cancel" id="cancel-group-form">Cancel</button>
             <button class="btn btn-save" id="save-group-form" ${this._saving ? "disabled" : ""}>
-              ${this._saving ? "Savemer..." : "💾 Save"}
+              ${this._saving ? "Saving..." : `${hvIcon("mdi:content-save")} Save`}
             </button>
           </div>
         </div>
@@ -1572,27 +1576,27 @@ class HouseVoicePanel extends HTMLElement {
             </div>
             <div class="topbar-actions">
               ${isEvents ? `
-                <button class="btn btn-import" id="btn-import" title="Import events from a JSON file">📥 Import</button>
-                <button class="btn btn-export" id="btn-export" title="Export all events as JSON">📤 Export</button>
-                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">↺ Refresh</button>
-                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">⟳ Reload</button>
-                <button class="btn btn-add" id="btn-add" title="Create a new event">＋ Add event</button>
+                <button class="btn btn-import" id="btn-import" title="Import events from a JSON file">Import</button>
+                <button class="btn btn-export" id="btn-export" title="Export all events as JSON">Export</button>
+                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">Refresh</button>
+                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">Reload</button>
+                <button class="btn btn-add" id="btn-add" title="Create a new event">Add event</button>
               ` : isGroups ? `
-                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">↺ Refresh</button>
-                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">⟳ Reload</button>
-                <button class="btn btn-add" id="btn-add-group" title="Create a new group">＋ Add group</button>
+                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">Refresh</button>
+                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">Reload</button>
+                <button class="btn btn-add" id="btn-add-group" title="Create a new group">Add group</button>
               ` : `
-                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">↺ Refresh</button>
-                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">⟳ Reload</button>
+                <button class="btn btn-refresh" id="btn-refresh" title="Reload data from the server">Refresh</button>
+                <button class="btn btn-reload" id="btn-reload" title="Full reload of the panel">Reload</button>
               `}
             </div>
           </div>
           <div class="tab-bar">
-            <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">📋 Events</button>
-            <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">👥 Groups</button>
-            <button class="tab ${isToday ? 'active' : ''}" data-tab="today">☀️ Today</button>
-            <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">🕐 History</button>
-            <button class="tab ${isIntegrations ? 'active' : ''}" data-tab="integrations">🔌 Integrations</button>
+            <button class="tab ${isEvents ? 'active' : ''}" data-tab="events">${hvIcon("mdi:clipboard-text-outline")} Events</button>
+            <button class="tab ${isGroups ? 'active' : ''}" data-tab="groups">${hvIcon("mdi:account-group")} Groups</button>
+            <button class="tab ${isToday ? 'active' : ''}" data-tab="today">${hvIcon("mdi:weather-sunny")} Today</button>
+            <button class="tab ${isHistory ? 'active' : ''}" data-tab="history">${hvIcon("mdi:history")} History</button>
+            <button class="tab ${isIntegrations ? 'active' : ''}" data-tab="integrations">${hvIcon("mdi:power-plug")} Integrations</button>
           </div>
         </div>
 
@@ -1600,7 +1604,7 @@ class HouseVoicePanel extends HTMLElement {
           ${isEvents ? `
             <div class="searchbar">
               <input class="search-input" id="search-input" type="search"
-                placeholder="🔍 Search by event ID, message or tag..."
+                placeholder="Search by event ID, message or tag..."
                 value="${this._esc(this._searchQuery)}">
               <div class="toolbar-row">${this._filterBarHTML()}</div>
             </div>

@@ -18,13 +18,13 @@ const HV_STRINGS = {
     couldNotLoad: "Could not load speakers",
     send: "Play",
     acknowledge: "Acknowledge",
-    info: "🎵 Info",
-    normal: "🔔 Normal",
-    critical: "🚨 Critical",
+    info: "Info",
+    normal: "Normal",
+    critical: "Critical",
     writeFirst: "Write a message first.",
     chooseSpeaker: "Choose at least one speaker.",
-    sent: "Sent ✓",
-    acknowledged: "Acknowledged ✓",
+    sent: "Sent ",
+    acknowledged: "Acknowledged ",
     error: "Error",
     state: "House",
     health: "Health",
@@ -40,13 +40,13 @@ const HV_STRINGS = {
     couldNotLoad: "Kunne ikke hente højttalere",
     send: "Afspil",
     acknowledge: "Kvittér",
-    info: "🎵 Info",
-    normal: "🔔 Normal",
-    critical: "🚨 Critical",
+    info: "Info",
+    normal: "Normal",
+    critical: "Critical",
     writeFirst: "Skriv en besked først.",
     chooseSpeaker: "Vælg mindst én højttaler.",
-    sent: "Sendt ✓",
-    acknowledged: "Kvitteret ✓",
+    sent: "Sendt ",
+    acknowledged: "Kvitteret ",
     error: "Fejl",
     state: "Hus",
     health: "Helbred",
@@ -96,7 +96,7 @@ class HouseVoiceCard extends HTMLElement {
       ]);
       const options = [];
       Object.keys(groups.groups || {}).forEach(name =>
-        options.push({ value: `group:${name}`, label: `🔈 ${name}` }));
+        options.push({ value: `group:${name}`, label: `${name}` }));
       (players.media_players || []).forEach(p =>
         options.push({ value: p.entity_id, label: p.friendly_name }));
       this._options = options;

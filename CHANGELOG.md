@@ -3,6 +3,7 @@
 Easier to act on, easier to start, and ready for other users.
 
 ### Added
+- Panel icons are now pure MDI (`<ha-icon icon="mdi:...">`); emoji and symbol icons were removed from the panel and the Lovelace card.
 - **A next step for every health problem.** Each check that is not OK names one concrete action, for example "Choose speakers in the House Voice settings." The action appears in the health sensor, in the health report, and in the Integrations tab.
 - **Setup suggestions.** Up to five next steps are shown until the setup is complete: choose speakers, give speakers a room, connect the first integration, create the first announcement, and add a person to presence.
 - **Speakers that are busy are skipped for info messages.** An info announcement goes only to speakers that are idle. A speaker that is already playing, or has no known state, is skipped and logged as `skipped_busy`. Briefing pushes are not affected.
