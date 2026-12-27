@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker

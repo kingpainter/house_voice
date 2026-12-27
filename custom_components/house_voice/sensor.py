@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -394,12 +394,11 @@ class HouseVoiceHealthSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        """How many checks failed or warn, when it was checked, and each check."""
+        """How many checks failed or warn, and each check. No timestamp, so the state changes only when a check does."""
         health = self._health() or {}
         return {
             "failed": health.get("failed"),
             "warnings": health.get("warnings"),
-            "time": health.get("time"),
             "checks": health.get("checks", []),
         }
 

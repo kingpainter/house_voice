@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 # File: binary_sensor.py
 # Description: Binary sensors for House Voice Manager. The dry run sensor is on while the dry run
 #              mode option is on. One speaker sensor per speaker on the list reads the coordinator's

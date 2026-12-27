@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -71,6 +71,7 @@ from .pending import HouseVoicePending  # noqa: E402
 from .diagnostics_store import HouseVoiceDiagnostics  # noqa: E402
 from .speaker_quiet import HouseVoiceSpeakerQuiet  # noqa: E402
 from .sensor import set_integration_device_enabled  # noqa: E402
+from .const import CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY  # noqa: E402
 
 def _remove_empty_speaker_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Speakers used to have one device each. Remove those left without entities after the
@@ -116,7 +117,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.15.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.16.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -227,7 +228,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         diagnostics=diagnostics,
         speaker_quiet=speaker_quiet,
     )
-    # One coordinator reads the state once a minute and when a watched entity changes (coordinator.py)
+    # One coordinator reads the state when a watched entity changes and at its planned wake-ups (coordinator.py)
     coordinator = HouseVoiceCoordinator(hass, entry, entry.runtime_data)
     entry.runtime_data.coordinator = coordinator
     await coordinator.async_config_entry_first_refresh()
@@ -248,7 +249,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ):
             coordinator.request_refresh()
 
-    watched = [*(entry.options.get(CONF_SPEAKERS) or []), *persons]
+    # The text-to-speech entity too: its state decides the TTS check, which is no longer polled
+    watched = [*(entry.options.get(CONF_SPEAKERS) or []), *persons, entry.options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)]
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_watched_change))
 
@@ -265,6 +267,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:
             _LOGGER.error("House Voice: service 'say' failed for '%s': %s", event_id, err)
             raise
+        finally:
+            # The queue and repeat checks follow what was just queued
+            entry.runtime_data.notify()
 
     async def handle_say_text(call) -> None:
         """Handle house_voice.say_text – speak an ad-hoc text message."""
@@ -278,6 +283,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:
             _LOGGER.error("House Voice: service 'say_text' failed: %s", err)
             raise
+        finally:
+            entry.runtime_data.notify()
 
     async def handle_add(call) -> None:
         """Handle house_voice.add_event – add or update a stored event."""

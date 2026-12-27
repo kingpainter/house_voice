@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 # File: coordinator.py
 # Description: One coordinator per House Voice entry. Every minute, and soon after a speaker, a
 #              person or the integration registry changes, it reads the state that the sensors and
@@ -10,18 +10,19 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY, DOMAIN
 from .health import (
     QUEUE_REASONS,
+    SPEAKER_OFFLINE_AFTER,
     TTS_REASONS,
     disconnected_domains,
     health_checks,
@@ -30,7 +31,7 @@ from .health import (
     track_speakers,
     tts_problem,
 )
-from .registry import list_rows
+from .registry import CONNECTED_WINDOW_INTERVALS, list_rows
 from .repairs import (
     clear_issue_integration_disconnected,
     clear_issue_queue_problem,
@@ -46,31 +47,44 @@ from .terms import interval_seconds, rules
 
 _LOGGER = logging.getLogger(__name__)
 
-UPDATE_INTERVAL = timedelta(seconds=60)
-
 # Refresh requests within this many seconds share one refresh. A speaker reports many changes
 # while it plays; this turns them into one read.
 REFRESH_DEBOUNCE_SECONDS = 2
 
+# While an announcement or a repeat runs, check again this often, so the queue and repeat checks
+# stay current. Nothing is checked when nothing is queued or repeating.
+BUSY_RECHECK = timedelta(seconds=30)
+
 
 class HouseVoiceCoordinator(DataUpdateCoordinator):
-    """Reads House Voice's state once a minute and whenever something it shows changes."""
+    """Reads House Voice's state when something it shows changes, and wakes only for the next
+    time-based change (a speaker or integration timing out, a busy queue). Idle means no wake-ups."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, runtime: Any) -> None:
+        # No update_interval: there is no minute poll. See _schedule_wake.
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=UPDATE_INTERVAL,
         )
         self.entry = entry
         self.runtime = runtime
         self._refresh_cancel: Any = None
+        self._wake_cancel: Any = None
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """The minute update: the state, then the health checks and the repairs that follow from it."""
-        return self.snapshot(dt_util.utcnow())
+        """Read the state, the health checks and the repairs, then plan the next time-based wake-up."""
+        now = dt_util.utcnow()
+        data = self.snapshot(now)
+        self._schedule_wake(now, data)
+        return data
+
+    async def async_refresh_if_changed(self) -> None:
+        """Read the state and notify the entities only if something they show has changed."""
+        data = await self._async_update_data()
+        if data != self.data:
+            self.async_set_updated_data(data)
 
     @callback
     def request_refresh(self) -> None:
@@ -83,14 +97,54 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
     def _fire_refresh(self, _now: Any) -> None:
         """The debounce window is over: refresh now."""
         self._refresh_cancel = None
-        self.hass.async_create_task(self.async_refresh())
+        self.hass.async_create_task(self.async_refresh_if_changed())
 
     @callback
     def cancel_refresh(self) -> None:
-        """Drop a refresh that is waiting in the debounce window, when the entry unloads."""
+        """Drop a refresh or a wake-up that is waiting, when the entry unloads."""
         if self._refresh_cancel is not None:
             self._refresh_cancel()
             self._refresh_cancel = None
+        if self._wake_cancel is not None:
+            self._wake_cancel()
+            self._wake_cancel = None
+
+    def _schedule_wake(self, now: datetime, data: dict[str, Any]) -> None:
+        """Wake at the next time-based change: a speaker offline long enough for a repair, an
+        integration whose connected window ends, or a short recheck while the queue or repeats run."""
+        if self._wake_cancel is not None:
+            self._wake_cancel()
+            self._wake_cancel = None
+        deadline = self._next_deadline(now, data)
+        if deadline is not None:
+            self._wake_cancel = async_track_point_in_utc_time(self.hass, self._on_wake, deadline)
+
+    @callback
+    def _on_wake(self, _now: Any) -> None:
+        """A planned time has come: refresh."""
+        self._wake_cancel = None
+        self.request_refresh()
+
+    def _next_deadline(self, now: datetime, data: dict[str, Any]) -> datetime | None:
+        """The earliest future moment at which the state changes without any event."""
+        runtime = self.runtime
+        interval = data["interval"]
+        candidates: list[datetime] = []
+        # Speakers offline long enough to get a repair, not yet raised
+        for speaker, when in runtime.speaker_offline_since.items():
+            if speaker not in runtime.issued_speakers:
+                candidates.append(when + SPEAKER_OFFLINE_AFTER)
+        # Integrations whose connected window ends
+        for row in data["integrations"]:
+            if row["status"] == "connected" and row.get("last_seen"):
+                last_seen = datetime.fromisoformat(str(row["last_seen"]))
+                candidates.append(last_seen + timedelta(seconds=CONNECTED_WINDOW_INTERVALS * interval))
+        # Queue or repeats running: check again soon
+        queue = data["queue"]
+        if queue["size"] or queue["busy_seconds"] or runtime.engine.pending_acks():
+            candidates.append(now + BUSY_RECHECK)
+        future = [when for when in candidates if when > now]
+        return min(future) if future else None
 
     def snapshot(self, now) -> dict[str, Any]:
         """Read everything the entities show, raise or clear the repairs, and return the result."""
@@ -135,7 +189,6 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
             "watched_persons": list(options.get(CONF_PRESENCE_PERSONS) or []),
             "health": {
                 "status": overall_status(checks),
-                "time": now.isoformat(),
                 "failed": sum(1 for _, level, _ in checks if level == "fail"),
                 "warnings": sum(1 for _, level, _ in checks if level == "warn"),
                 "checks": [{"name": name, "level": level, "detail": detail} for name, level, detail in checks],

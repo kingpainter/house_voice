@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 4.15.0
+// Version: 4.16.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.15.0";
+    this._version       = "4.16.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -352,13 +352,16 @@ class HouseVoicePanel extends HTMLElement {
     return isNaN(d) ? "" : d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   }
 
+  // Integrations and speakers change slowly. Reuse the last answer for 30 seconds, so tab switches do not refetch.
   async _loadIntegrations() {
+    if (this._integrationsAt && Date.now() - this._integrationsAt < 30000) return;
     try {
       const res = await this._hass.callWS({ type: "house_voice/get_integrations" });
       this._integrations = res.integrations || [];
       this._health = res.health || null;
       this._speakers     = res.speakers || [];
       this._interval     = res.interval_seconds || 600;
+      this._integrationsAt = Date.now();
     } catch (e) { console.error("House Voice: load integrations", e); this._integrations = []; this._speakers = []; }
   }
 

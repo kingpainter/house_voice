@@ -1,3 +1,19 @@
+## [4.16.0] - 2026-12-27
+
+Lighter on the system. House Voice no longer polls every minute. It reads its state when something changes, and wakes only at planned times.
+
+### Changed
+- **No minute poll.** The coordinator wakes at the next time-based change only: a speaker offline long enough for its repair, the end of an integration's connected window, or a 30-second recheck while the queue or repeats run. When nothing is queued and nothing is timing out, House Voice does nothing.
+- **Entities update only on change.** The coordinator compares its result with the last one and notifies entities only when something they show has changed.
+- **Health sensor has no timestamp.** Its state and attributes change only when a check does, so it no longer writes to the database every minute.
+- **The TTS entity is watched.** Its state change refreshes the TTS check, which was previously read by the minute poll.
+- **A speech service refreshes** when it queues speech, so the queue and repeat checks follow at once.
+- **Panel reuses integration data** for 30 seconds, so switching tabs does not refetch.
+
+### Unchanged
+- Speaker and person state changes still refresh only when they matter (`changed_for_refresh`, from 4.11).
+- The repairs, checks and connected windows keep the same thresholds.
+
 ## [4.15.0] - 2026-12-27
 
 Speakers are one menu item again. The per-speaker devices from 4.13 were too many on the integration page.

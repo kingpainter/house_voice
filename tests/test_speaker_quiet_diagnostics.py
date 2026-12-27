@@ -1,4 +1,4 @@
-# VERSION = "4.15.0"
+# VERSION = "4.16.0"
 # File: test_speaker_quiet_diagnostics.py
 # Description: Unit tests for speaker_quiet.py (quiet hours per speaker) and diagnostics_store.py
 #              (errors and self test kept across a restart). Loaded by file path, so they run
