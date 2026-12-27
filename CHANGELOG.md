@@ -1,3 +1,13 @@
+## [4.13.0] - 2026-12-27
+
+Better grouping on the integration page. Speakers and diagnostics get their own devices, so the page no longer puts everything in one flat list.
+
+### Changed
+- **One device per speaker** on the list, linked to House Voice, with the speaker's area suggested. Its online sensor and its test button sit on that device.
+- **House Voice Diagnostik device** for the diagnostic tools (check connections, dry run test, speaker test, clear last error, self test) and the last error and last self test sensors.
+- The **House Voice** device keeps the status entities: today, state, health, speakers online, and dry run.
+- Entities move to their new device on the next start. Their entity IDs and unique IDs do not change.
+
 ## [4.12.0] - 2026-12-27
 
 Integrations tab redesign. The tab now starts with what needs attention, and groups integrations and speakers so the state is easier to read.

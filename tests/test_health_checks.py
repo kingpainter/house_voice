@@ -1,4 +1,4 @@
-# VERSION = "4.12.0"
+# VERSION = "4.13.0"
 # File: test_health_checks.py
 # Description: Unit tests for the shared health checks in health.py: the checks the health sensor
 #              and the self test both show, the overall status, and whether a state change is worth

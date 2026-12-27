@@ -1,4 +1,4 @@
-# VERSION = "4.12.0"
+# VERSION = "4.13.0"
 # File: binary_sensor.py
 # Description: Binary sensors for House Voice Manager. The dry run sensor is on while the dry run
 #              mode option is on. One speaker sensor per speaker on the list reads the coordinator's
@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_SPEAKERS
-from .sensor import device_info, dry_run_mode, speaker_rows
+from .sensor import device_info, dry_run_mode, speaker_device_info, speaker_rows
 
 
 async def async_setup_entry(
@@ -61,9 +61,10 @@ class HouseVoiceSpeakerOnlineSensor(CoordinatorEntity, BinarySensorEntity):
         self._speaker = speaker
         rows = speaker_rows(hass, [speaker])
         name = rows[0]["name"] if rows else speaker
+        area = rows[0]["area"] if rows else None
         self._attr_name = f"House Voice Speaker {name}"
         self._attr_unique_id = f"house_voice_speaker_{speaker}_online"
-        self._attr_device_info = device_info(entry)
+        self._attr_device_info = speaker_device_info(entry, speaker, name, area)
 
     @property
     def is_on(self) -> bool:

@@ -1,4 +1,4 @@
-# VERSION = "4.12.0"
+# VERSION = "4.13.0"
 # File: health.py
 # Description: Health checks for House Voice Manager. Pure helpers with no Home Assistant imports,
 #              so they can be unit tested: speaker offline tracking, the queue and TTS checks, the

@@ -1,4 +1,4 @@
-# VERSION = "4.12.0"
+# VERSION = "4.13.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker
@@ -24,7 +24,7 @@ from .diagnostics_store import self_test_record
 from .health import format_report
 from .push import RESULT_DRY_RUN, RESULT_REJECTED
 from .registry import list_rows
-from .sensor import device_info, speaker_rows
+from .sensor import diagnostics_device_info, speaker_device_info, speaker_rows
 from .terms import interval_seconds
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ async def async_setup_entry(
         HouseVoiceClearErrorButton(entry),
         HouseVoiceSelfTestButton(hass, entry),
         *[
-            HouseVoiceSpeakerPhraseButton(hass, entry, row["entity_id"], row["name"])
+            HouseVoiceSpeakerPhraseButton(hass, entry, row["entity_id"], row["name"], row["area"])
             for row in speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
         ],
     ])
@@ -80,7 +80,7 @@ class _DiagnosticButton(ButtonEntity):
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._entry = entry
-        self._attr_device_info = device_info(entry)
+        self._attr_device_info = diagnostics_device_info(entry)
 
 
 class HouseVoiceCheckConnectionsButton(_DiagnosticButton):
@@ -229,11 +229,14 @@ class HouseVoiceSpeakerPhraseButton(_DiagnosticButton):
 
     _attr_icon = "mdi:bullhorn"
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str, area: str | None = None
+    ) -> None:
         super().__init__(entry)
         self._hass = hass
         self._entity_id = entity_id
         self._speaker_name = name
+        self._attr_device_info = speaker_device_info(entry, entity_id, name, area)
         self._attr_name = f"House Voice Test {name}"
         self._attr_unique_id = f"house_voice_test_{entity_id}"
 

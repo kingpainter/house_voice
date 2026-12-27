@@ -1,4 +1,4 @@
-# VERSION = "4.12.0"
+# VERSION = "4.13.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -104,6 +104,27 @@ def integration_device_info(entry: ConfigEntry, domain: str, name: str) -> dr.De
         identifiers={(DOMAIN, f"{entry.entry_id}_{domain}")},
         name=name,
         model="Integration",
+        via_device=(DOMAIN, entry.entry_id),
+    )
+
+
+def speaker_device_info(entry: ConfigEntry, entity_id: str, name: str, area: str | None) -> dr.DeviceInfo:
+    """One device per speaker on the list, so its online sensor and test button sit together."""
+    return dr.DeviceInfo(
+        identifiers={(DOMAIN, f"{entry.entry_id}_speaker_{entity_id}")},
+        name=name,
+        model="Speaker",
+        via_device=(DOMAIN, entry.entry_id),
+        suggested_area=area,
+    )
+
+
+def diagnostics_device_info(entry: ConfigEntry) -> dr.DeviceInfo:
+    """One device for the diagnostic tools and the last error and self test sensors."""
+    return dr.DeviceInfo(
+        identifiers={(DOMAIN, f"{entry.entry_id}_diagnostics")},
+        name="House Voice Diagnostik",
+        model="Diagnostics",
         via_device=(DOMAIN, entry.entry_id),
     )
 
@@ -381,7 +402,7 @@ class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
-        self._attr_device_info = device_info(entry)
+        self._attr_device_info = diagnostics_device_info(entry)
 
     def _record(self) -> dict[str, object] | None:
         return (self.coordinator.data or {}).get("self_test")
@@ -414,7 +435,7 @@ class HouseVoiceLastErrorSensor(SensorEntity):
 
     def __init__(self, runtime, entry: ConfigEntry) -> None:
         self._runtime = runtime
-        self._attr_device_info = device_info(entry)
+        self._attr_device_info = diagnostics_device_info(entry)
 
     @property
     def native_value(self) -> str:
