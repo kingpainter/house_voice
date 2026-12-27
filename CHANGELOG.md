@@ -1,3 +1,18 @@
+## [4.12.0] - 2026-12-27
+
+Integrations tab redesign. The tab now starts with what needs attention, and groups integrations and speakers so the state is easier to read.
+
+### Added
+- **Summary bar** on the Integrations tab: counts of connected, waiting and disconnected integrations, speakers online, and the overall health badge.
+- **Attention box**: disconnected integrations, offline speakers, and any warn or fail check for Text to speech, Queue or Repeats.
+- **Speakers grouped by area**, with online counts per area. Speakers without an area come last. A quiet-hours chip shows a speaker's own quiet window.
+- **Relative times** in Danish ("for 5 min. siden") for last seen and last spoken.
+- **Count chips** per integration for Talt, Tør kørsel, Stille tid, Ingen hjemme and Afvist, shown only when non-zero.
+
+### Changed
+- Integrations are grouped by status. Afbrudt and Venter are open by default, Forbundet is collapsed.
+- `house_voice/get_integrations` returns `health` and each speaker's `quiet` window. Both are new fields; existing fields are unchanged.
+
 ## [4.11.0] - 2026-12-27
 
 Contract v2.7, wire contract unchanged. One set of health checks for the health sensor and the self test, a continuous health sensor, and fewer refreshes.

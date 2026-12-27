@@ -1,4 +1,4 @@
-# VERSION = "4.11.0"
+# VERSION = "4.12.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,

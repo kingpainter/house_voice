@@ -1,4 +1,4 @@
-# VERSION = "4.11.0"
+# VERSION = "4.12.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -142,10 +142,18 @@ def ws_get_integrations(
         connection.send_error(msg["id"], "not_ready", "House Voice is not set up")
         return
     interval = interval_seconds(entry.options)
+    speakers = speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
+    # Each speaker's own quiet window, if it has one (speaker_quiet.py)
+    quiet = dict(runtime.speaker_quiet.data) if runtime.speaker_quiet else {}
+    for row in speakers:
+        row["quiet"] = quiet.get(row["entity_id"])
+    coordinator_data = runtime.coordinator.data if runtime.coordinator else None
     connection.send_result(msg["id"], {
         "integrations": list_rows(runtime.integrations, dt_util.utcnow(), interval, runtime.contacted),
-        "speakers": speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or [])),
+        "speakers": speakers,
         "interval_seconds": interval,
+        # Overall health and its checks, from the coordinator (health.py)
+        "health": (coordinator_data or {}).get("health"),
     })
 
 

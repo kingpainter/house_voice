@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 4.11.0
+// Version: 4.12.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -125,7 +125,7 @@ class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.11.0";
+    this._version       = "4.12.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -134,6 +134,7 @@ class HouseVoicePanel extends HTMLElement {
     this._history       = [];
     this._activityToday = [];   // today's briefings and events with text (house_voice/get_activity_today)
     this._integrations  = [];   // registry rows with status
+    this._health        = null; // overall health and its checks (health.py)
     this._speakers      = [];   // speakers House Voice may use
     this._interval      = 600;
     this._tab           = "events";       // "events" | "groups" | "history"
@@ -355,6 +356,7 @@ class HouseVoicePanel extends HTMLElement {
     try {
       const res = await this._hass.callWS({ type: "house_voice/get_integrations" });
       this._integrations = res.integrations || [];
+      this._health = res.health || null;
       this._speakers     = res.speakers || [];
       this._interval     = res.interval_seconds || 600;
     } catch (e) { console.error("House Voice: load integrations", e); this._integrations = []; this._speakers = []; }
@@ -826,49 +828,163 @@ class HouseVoicePanel extends HTMLElement {
 
   // ── Integrations tab ───────────────────────────────────────────────────────
 
-  _integrationsHTML() {
-    const statusStyle = {
-      connected:    "background:rgba(34,197,94,0.12);color:#16a34a;border:1px solid rgba(34,197,94,0.3)",
-      disconnected: "background:rgba(239,68,68,0.12);color:#dc2626;border:1px solid rgba(239,68,68,0.3)",
-      waiting:      "background:rgba(148,163,184,0.12);color:#64748b;border:1px solid rgba(148,163,184,0.3)",
-    };
-    const statusLabel = { connected: "Forbundet", disconnected: "Afbrudt", waiting: "Venter" };
-    const when = (iso) => (iso ? new Date(iso).toLocaleString("da-DK") : "–");
+  // Time since an ISO timestamp, in Danish, for the integrations tab
+  _ago(iso) {
+    if (!iso) return "aldrig";
+    const sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (sec < 60) return "lige nu";
+    const min = Math.round(sec / 60);
+    if (min < 60) return `for ${min} min. siden`;
+    const hrs = Math.round(min / 60);
+    if (hrs < 48) return `for ${hrs} t. siden`;
+    return `for ${Math.round(hrs / 24)} dage siden`;
+  }
 
-    const integrations = this._integrations.length
-      ? this._integrations.map(i => `
-        <div class="event-card">
-          <div class="event-top">
-            <div class="event-id">${this._esc(i.name)}</div>
-            <span class="badge" style="${statusStyle[i.status] || ""}">${statusLabel[i.status] || this._esc(i.status)}</span>
+  _integrationsHTML() {
+    const esc = (s) => this._esc(s);
+    const integrations = this._integrations || [];
+    const speakers = this._speakers || [];
+    const health = this._health;
+
+    const connected = integrations.filter(i => i.status === "connected");
+    const waiting = integrations.filter(i => i.status === "waiting");
+    const down = integrations.filter(i => i.status === "disconnected");
+    const offline = speakers.filter(s => !s.online);
+    const onlineCount = speakers.length - offline.length;
+    const healthLabel = { ok: "OK", warn: "Advarsel", fail: "Fejl" };
+
+    // What needs attention, first. Integrations and speakers, then the checks that are not about them.
+    const attention = [];
+    down.forEach(i => attention.push(`<li><b>${esc(i.name)}</b>: ingen kontakt ${this._ago(i.last_seen)}. Tjek at integrationen kører.</li>`));
+    offline.forEach(s => attention.push(`<li><b>${esc(s.name)}</b> er offline${s.area ? " i " + esc(s.area) : ""}.</li>`));
+    ((health && health.checks) || [])
+      .filter(c => c.level !== "ok" && ["Text to speech", "Queue", "Repeats"].includes(c.name))
+      .forEach(c => attention.push(`<li><b>${esc(c.name)}</b>: ${esc(c.detail)}</li>`));
+
+    const attentionHTML = attention.length
+      ? `<div class="hv-attn"><b>Kræver opmærksomhed (${attention.length})</b><ul>${attention.join("")}</ul></div>`
+      : `<div class="hv-attn ok">Alt kører som forventet.</div>`;
+
+    const summary = `
+      <div class="hv-summary">
+        <div class="hv-stat"><b>${connected.length}</b> forbundet</div>
+        <div class="hv-stat"><b>${waiting.length}</b> venter</div>
+        <div class="hv-stat ${down.length ? "bad" : ""}"><b>${down.length}</b> afbrudt</div>
+        <div class="hv-stat ${offline.length ? "warn" : ""}"><b>${onlineCount}/${speakers.length}</b> højtalere online</div>
+        ${health ? `<div class="hv-health ${esc(health.status)}">Helbred: ${healthLabel[health.status] || esc(health.status)}</div>` : ""}
+      </div>`;
+
+    const counts = [
+      ["spoken", "Talt"],
+      ["dry_run", "Tør kørsel"],
+      ["dropped_quiet_hours", "Stille tid"],
+      ["dropped_nobody_home", "Ingen hjemme"],
+      ["rejected", "Afvist"],
+    ];
+
+    const card = (i) => {
+      const c = i.counts || {};
+      const chips = counts
+        .filter(([key]) => c[key])
+        .map(([key, label]) => `<span class="hv-chip ${key === "rejected" ? "bad" : ""}">${label} ${c[key]}</span>`)
+        .join("");
+      const spoken = i.sends_briefings
+        ? `Sidst talt ${this._ago(i.last_spoken)}`
+        : "Har ikke talt endnu";
+      return `
+        <div class="hv-int">
+          <div class="hv-int-top">
+            <span class="hv-int-name">${esc(i.name)}</span>
+            <span class="hv-muted">v${esc(i.version)}</span>
           </div>
-          <div class="event-meta">
-            <span>${this._esc(i.domain)} · v${this._esc(i.version)} · Sidst set: ${when(i.last_seen)}</span>
-            <span>${i.sends_briefings ? "📢 Har sendt briefings" : "Har ikke sendt briefings endnu"}</span>
-          </div>
-        </div>`).join("")
+          <div class="hv-int-meta">${esc(i.domain)} · Sidst set ${this._ago(i.last_seen)} · ${spoken}</div>
+          <div class="hv-chips">${chips || '<span class="hv-muted">Ingen beskeder endnu</span>'}</div>
+        </div>`;
+    };
+
+    const group = (title, list, open) => list.length
+      ? `<details class="hv-group" ${open ? "open" : ""}><summary>${title} (${list.length})</summary>${list.map(card).join("")}</details>`
+      : "";
+
+    const integrationsHTML = integrations.length
+      ? group("Afbrudt", down, true) + group("Venter", waiting, true) + group("Forbundet", connected, false)
       : `<div class="empty">Ingen integrationer har sagt hej endnu.</div>`;
 
-    const speakers = this._speakers.length
-      ? this._speakers.map(s => `
-        <div class="event-card">
-          <div class="event-top">
-            <div class="event-id">${this._esc(s.name)}</div>
-            <span class="badge" style="${s.online ? statusStyle.connected : statusStyle.disconnected}">${s.online ? "Online" : "Offline"}</span>
-          </div>
-          <div class="event-meta">
-            <span>${this._esc(s.entity_id)} · ${this._esc(s.area || "Intet rum")}</span>
-          </div>
-        </div>`).join("")
+    // Speakers grouped by area, with the area's online count. Speakers without an area go last.
+    const areas = {};
+    speakers.forEach(s => {
+      const key = s.area || "Intet rum";
+      if (!areas[key]) areas[key] = [];
+      areas[key].push(s);
+    });
+    const areaNames = Object.keys(areas).sort((a, b) => (a === "Intet rum") - (b === "Intet rum") || a.localeCompare(b, "da"));
+
+    const speakerRow = (s) => {
+      const q = s.quiet;
+      const pad = (h) => String(h).padStart(2, "0");
+      const quietBadge = q ? `<span class="hv-chip">🌙 ${pad(q.start)}–${pad(q.end)}</span>` : "";
+      return `
+        <div class="hv-spk ${s.online ? "" : "off"}">
+          <span class="hv-dot"></span>
+          <span class="hv-name">${esc(s.name)}</span>
+          <span class="hv-id">${esc(s.entity_id)}</span>
+          ${quietBadge}
+          <span class="badge" style="${s.online ? "background:rgba(34,197,94,0.12);color:#16a34a" : "background:rgba(239,68,68,0.12);color:#dc2626"}">${s.online ? "Online" : "Offline"}</span>
+        </div>`;
+    };
+
+    const speakersHTML = speakers.length
+      ? areaNames.map(area => {
+          const list = areas[area];
+          const online = list.filter(s => s.online).length;
+          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${online}/${list.length} online</span></div>${list.map(speakerRow).join("")}`;
+        }).join("")
       : `<div class="empty">Ingen højtalere valgt. Vælg dem i House Voice-indstillingerne.</div>`;
 
     return `
       <div class="integrations-tab">
+        ${summary}
+        ${attentionHTML}
         <h3>Integrationer (interval ${this._interval} s)</h3>
-        ${integrations}
-        <h3>Højtalere til annoncering</h3>
-        ${speakers}
+        ${integrationsHTML}
+        <h3>Højtalere efter rum</h3>
+        ${speakersHTML}
       </div>`;
+  }
+
+  _integrationsCss() {
+    return `
+      .hv-summary { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
+      .hv-stat { padding:8px 14px; border-radius:12px; border:1px solid rgba(148,163,184,0.25); font-size:13px; }
+      .hv-stat b { font-size:16px; margin-right:4px; }
+      .hv-stat.bad { border-color:rgba(239,68,68,0.45); color:#dc2626; }
+      .hv-stat.warn { border-color:rgba(245,158,11,0.45); color:#b45309; }
+      .hv-health { margin-left:auto; font-size:12px; font-weight:600; padding:6px 12px; border-radius:20px; }
+      .hv-health.ok { background:rgba(34,197,94,0.12); color:#16a34a; }
+      .hv-health.warn { background:rgba(245,158,11,0.12); color:#b45309; }
+      .hv-health.fail { background:rgba(239,68,68,0.12); color:#dc2626; }
+      .hv-attn { border-left:4px solid #dc2626; padding:10px 14px; margin-bottom:16px; background:rgba(239,68,68,0.06); border-radius:8px; font-size:13px; }
+      .hv-attn.ok { border-left-color:#16a34a; background:rgba(34,197,94,0.06); }
+      .hv-attn ul { margin:6px 0 0 18px; padding:0; }
+      .hv-attn li { margin:3px 0; }
+      .hv-group { margin:14px 0 6px; }
+      .hv-group > summary { cursor:pointer; font-weight:600; font-size:14px; padding:6px 0; }
+      .hv-int { padding:12px 14px; border:1px solid rgba(148,163,184,0.25); border-radius:12px; margin:8px 0; }
+      .hv-int-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+      .hv-int-name { font-weight:600; }
+      .hv-int-meta, .hv-muted { font-size:12px; color:var(--sub); }
+      .hv-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+      .hv-chip { font-size:11px; padding:2px 8px; border-radius:12px; background:rgba(148,163,184,0.14); }
+      .hv-chip.bad { background:rgba(239,68,68,0.12); color:#dc2626; }
+      .hv-area { margin:14px 0 4px; font-weight:600; font-size:13px; display:flex; justify-content:space-between; }
+      .hv-spk { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; border:1px solid rgba(148,163,184,0.2); margin:6px 0; font-size:13px; }
+      .hv-spk.off { opacity:0.75; }
+      .hv-spk .hv-name { font-weight:600; }
+      .hv-spk .hv-id { color:var(--sub); font-size:11px; }
+      .hv-spk .badge { margin-left:auto; }
+      .hv-dot { width:8px; height:8px; border-radius:50%; background:#16a34a; flex:none; }
+      .hv-spk.off .hv-dot { background:#dc2626; }
+    `;
   }
 
   // ── History tab ────────────────────────────────────────────────────────────
@@ -1332,7 +1448,7 @@ class HouseVoicePanel extends HTMLElement {
     const isToday = this._tab === "today";
 
     this.shadowRoot.innerHTML = `
-      <style>${this._css()}${this._extraCss()}${this._todayCss()}${this._historyCss()}
+      <style>${this._css()}${this._extraCss()}${this._todayCss()}${this._historyCss()}${this._integrationsCss()}
 </style>
       <div class="panel">
 

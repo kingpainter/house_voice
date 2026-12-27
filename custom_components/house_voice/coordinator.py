@@ -1,4 +1,4 @@
-# VERSION = "4.11.0"
+# VERSION = "4.12.0"
 # File: coordinator.py
 # Description: One coordinator per House Voice entry. Every minute, and soon after a speaker, a
 #              person or the integration registry changes, it reads the state that the sensors and
