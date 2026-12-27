@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: push.py
 # Description: Push briefings. Packet validation, the house-state gate (quiet hours and
 #              presence) and the text composed from a packet. Pure helpers with no

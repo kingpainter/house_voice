@@ -35,7 +35,7 @@ register_integration:
           mode: box
 unregister_integration:
   name: Unregister integration
-  description: Remove an integration from the House Voice registry when it is uninstalled.
+  description: Remove an integration from the House Voice registry when it is uninstalled. Its device is disabled, not deleted, and enabled again on its next hello.
   fields:
     domain:
       name: Domain
@@ -44,6 +44,37 @@ unregister_integration:
       example: indeklima
       selector:
         text:
+
+set_speaker_quiet:
+  name: Set speaker quiet hours
+  description: Mute one speaker in its own hours, on top of the house quiet hours. Other speakers still play. Give start and end to set the window, or give neither to clear it. Critical announcements are never muted.
+  fields:
+    speaker:
+      name: Speaker
+      description: The media player to mute in its hours. It must be on the speaker list.
+      required: true
+      example: media_player.soveveerelse
+      selector:
+        entity:
+          domain: media_player
+    start:
+      name: Start hour
+      description: Hour the mute starts, 0 to 23. A start after the end wraps past midnight.
+      example: 21
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
+    end:
+      name: End hour
+      description: Hour the mute ends, 0 to 23. Equal to the start means no window.
+      example: 7
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
 say:
   name: Say voice event
   description: Speak a stored voice event by ID.

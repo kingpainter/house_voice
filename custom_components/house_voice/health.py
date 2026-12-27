@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: health.py
 # Description: Health checks for House Voice Manager: how long each speaker has been offline.
 #              Pure helpers with no Home Assistant imports, so they can be unit tested. The

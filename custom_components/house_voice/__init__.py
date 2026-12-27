@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -48,6 +48,7 @@ from .const import (  # noqa: E402
     SERVICE_REGISTER_INTEGRATION,
     SERVICE_TEST_SENSOR,
     SERVICE_UNREGISTER_INTEGRATION,
+    SERVICE_SET_SPEAKER_QUIET,
 )
 from .push import RESULT_REJECTED, RESULT_SPOKEN  # noqa: E402
 from .registry import (  # noqa: E402
@@ -64,6 +65,9 @@ from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
 from .coordinator import HouseVoiceCoordinator  # noqa: E402
 from .pending import HouseVoicePending  # noqa: E402
+from .diagnostics_store import HouseVoiceDiagnostics  # noqa: E402
+from .speaker_quiet import HouseVoiceSpeakerQuiet  # noqa: E402
+from .sensor import set_integration_device_enabled  # noqa: E402
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
@@ -95,7 +99,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.9.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.10.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -107,6 +111,9 @@ class HouseVoiceRuntimeData:
     issued_checks: dict[str, str] = field(default_factory=dict)
     # The coordinator (coordinator.py), set once it exists; it refreshes when notify() is called
     coordinator: Any | None = None
+    # Kept in storage across a restart (diagnostics_store.py, speaker_quiet.py)
+    diagnostics: Any | None = None
+    speaker_quiet: Any | None = None
     # Called with the domain when an integration says hello for the first time
     on_new_integration: Callable[[str], None] | None = None
 
@@ -128,8 +135,17 @@ class HouseVoiceRuntimeData:
             self.coordinator.request_refresh()
 
     def record_error(self, source: str, error: str) -> None:
-        """Remember a rejected packet or hello, for the last error sensor."""
+        """Remember a rejected packet or hello, for the last error sensor. Kept across a restart."""
         push_error(self.errors, source, error, dt_util.utcnow())
+        if self.diagnostics is not None:
+            self.diagnostics.save_later()
+        self.notify()
+
+    def clear_errors(self) -> None:
+        """Forget all recent errors, also in storage."""
+        self.errors.clear()
+        if self.diagnostics is not None:
+            self.diagnostics.save_later()
         self.notify()
 
 
@@ -149,6 +165,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     integrations_store = HouseVoiceIntegrations(hass)
     activity = HouseVoiceActivity(hass)
     pending = HouseVoicePending(hass)
+    diagnostics = HouseVoiceDiagnostics(hass)
+    speaker_quiet = HouseVoiceSpeakerQuiet(hass)
 
     try:
         await storage.async_load()
@@ -159,12 +177,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await integrations_store.async_load()
         await activity.async_load()
         await pending.async_load()
+        await diagnostics.async_load()
+        await speaker_quiet.async_load()
     except Exception as err:
         raise ConfigEntryNotReady(
             f"House Voice: failed to load storage: {err}"
         ) from err
 
-    engine = VoiceEngine(hass, storage, groups, entry, habits=habits, pending=pending)
+    engine = VoiceEngine(
+        hass, storage, groups, entry, habits=habits, pending=pending, speaker_quiet=speaker_quiet
+    )
     engine.start()
     engine.resume_pending()
     if not entry.options.get(CONF_PRESENCE_PERSONS):
@@ -184,6 +206,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         integrations_store=integrations_store,
         integrations=integrations_store.data,
         activity=activity,
+        errors=diagnostics.errors,
+        diagnostics=diagnostics,
+        speaker_quiet=speaker_quiet,
     )
     # One coordinator reads the state once a minute and when a watched entity changes (coordinator.py)
     coordinator = HouseVoiceCoordinator(hass, entry, entry.runtime_data)
@@ -417,6 +442,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         now = dt_util.utcnow()
         is_new = clean["domain"] not in runtime.integrations
         register(runtime.integrations, clean, now)
+        if is_new:
+            # Its device may have been disabled by an earlier unregister: enable it again
+            set_integration_device_enabled(hass, entry, clean["domain"], True)
         runtime.contacted.add(clean["domain"])
         runtime.integrations_store.save_later()
         if is_new and runtime.on_new_integration is not None:
@@ -431,6 +459,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         runtime.contacted.discard(domain)
         if unregister(runtime.integrations, domain):
             await runtime.integrations_store.async_save()
+        # Disabled, so the device no longer looks live. Enabled again on the next hello.
+        set_integration_device_enabled(hass, entry, domain, False)
         runtime.notify()
 
     hass.services.async_register(
@@ -449,6 +479,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     # ── Register sidebar panel ─────────────────────────────────────────────
+    async def handle_set_speaker_quiet(call) -> None:
+        """Handle house_voice.set_speaker_quiet – mute one speaker in its own hours, or clear it."""
+        speaker = call.data["speaker"]
+        if speaker not in (entry.options.get(CONF_SPEAKERS) or []):
+            raise ServiceValidationError(f"{speaker} is not on the speaker list")
+        start, end = call.data.get("start"), call.data.get("end")
+        if start is None and end is None:
+            speaker_quiet.clear_window(speaker)
+        elif start is None or end is None:
+            raise ServiceValidationError("Give both start and end, or neither to clear the window")
+        else:
+            speaker_quiet.set_window(speaker, int(start), int(end))
+        entry.runtime_data.notify()
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_SPEAKER_QUIET, handle_set_speaker_quiet,
+        schema=vol.Schema({
+            vol.Required("speaker"): cv.entity_id,
+            vol.Optional("start"): vol.All(vol.Coerce(int), vol.Range(min=0, max=23)),
+            vol.Optional("end"): vol.All(vol.Coerce(int), vol.Range(min=0, max=23)),
+        })
+    )
+
     await async_register_panel(hass, entry)
 
     _LOGGER.info("House Voice Manager v%s setup complete (conditions library loaded)", VERSION)
@@ -467,7 +520,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     async_unregister_panel(hass, entry)
 
-    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_TEST_SENSOR, SERVICE_ACKNOWLEDGE, SERVICE_PUSH_BRIEFING, SERVICE_REGISTER_INTEGRATION, SERVICE_UNREGISTER_INTEGRATION):
+    for service in (SERVICE_SAY, SERVICE_SAY_TEXT, SERVICE_ADD, SERVICE_DELETE, SERVICE_TEST, SERVICE_TEST_SENSOR, SERVICE_ACKNOWLEDGE, SERVICE_PUSH_BRIEFING, SERVICE_REGISTER_INTEGRATION, SERVICE_UNREGISTER_INTEGRATION, SERVICE_SET_SPEAKER_QUIET):
         hass.services.async_remove(DOMAIN, service)
 
     _LOGGER.info("House Voice Manager v%s unloaded", VERSION)

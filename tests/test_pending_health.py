@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: test_pending_health.py
 # Description: Unit tests for pending.py (saved repeats) and the queue, TTS and self test helpers in
 #              health.py. Loaded by file path, so they run without Home Assistant installed.
@@ -160,7 +160,7 @@ def test_report_counts_failures_and_warnings():
     assert lines[3] == "[OK] Text to speech: tts.cloud"
 
 
-# ── health.py: speaker offline tracking (regression for v4.9.0) ──────────────
+# ── health.py: speaker offline tracking (regression for v4.10.0) ──────────────
 
 
 def test_track_speakers_reports_after_an_hour():

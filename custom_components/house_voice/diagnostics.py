@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: diagnostics.py
 # Description: Diagnostics support for House Voice Manager
 #              v3.3.1: reads from entry.runtime_data instead of hass.data[DOMAIN].
@@ -74,4 +74,7 @@ async def async_get_config_entry_diagnostics(
         # Queue and saved repeats (voice_engine.py): what is waiting right now
         "queue":              engine.queue_status(time.monotonic()) if engine else None,
         "pending_repeats":    engine.pending_acks() if engine else [],
+        # Last self test, and quiet hours per speaker (kept in storage)
+        "self_test":          runtime.diagnostics.self_test if getattr(runtime, "diagnostics", None) else None,
+        "speaker_quiet":      dict(runtime.speaker_quiet.data) if getattr(runtime, "speaker_quiet", None) else {},
     }

@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: repairs.py
 # Description: Repairs support for House Voice Manager.
 #              Creates a HA repair issue if script.ultra_tts is not found.

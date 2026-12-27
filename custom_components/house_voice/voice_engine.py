@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -68,6 +68,7 @@ from .push import (
     validate_packet,
 )
 from .pending import restorable, snapshot
+from .speaker_quiet import split_quiet
 from .ultra_tts import UltraTTS
 
 from .const import (
@@ -108,10 +109,12 @@ class VoiceEngine:
         entry: ConfigEntry,
         habits: Any = None,
         pending: Any = None,
+        speaker_quiet: Any = None,
     ) -> None:
         self.hass    = hass
         self.habits = habits
         self.pending = pending  # saved repeats waiting for acknowledgement (pending.py)
+        self.speaker_quiet = speaker_quiet  # quiet hours per speaker (speaker_quiet.py)
         self._unsub_presence: Any = None
         self.storage = storage
         self.groups  = groups
@@ -266,6 +269,13 @@ class VoiceEngine:
         from .repairs import clear_issue_event_speaker_missing
         clear_issue_event_speaker_missing(self.hass, event_id)
 
+        # Quiet hours per speaker: a muted speaker is skipped, the others still play
+        resolved_speakers, muted = self._split_speaker_quiet(resolved_speakers, priority)
+        if muted:
+            self._log_history(event_id, message, "blocked_speaker_quiet")
+        if not resolved_speakers:
+            return
+
         # Spam filter
         now = time.monotonic()
         self._cleanup_last_spoken(now)
@@ -363,6 +373,12 @@ class VoiceEngine:
                 translation_placeholders={"speakers": ", ".join(unlisted_speakers)},
             )
 
+        resolved_speakers, muted = self._split_speaker_quiet(resolved_speakers, priority)
+        if muted:
+            self._log_history("say_text", message, "blocked_speaker_quiet")
+        if not resolved_speakers:
+            return
+
         message = self._render_template(message, "say_text")
         speaker_str = self._build_speaker_str(resolved_speakers)
 
@@ -425,6 +441,13 @@ class VoiceEngine:
         if not resolved_speakers:
             return {"result": RESULT_REJECTED, "source": source, "error": "no_speakers"}
 
+        resolved_speakers, muted = self._split_speaker_quiet(resolved_speakers, DEFAULT_PRIORITY)
+        if muted:
+            _LOGGER.info("House Voice: push from '%s' skipped %d speaker(s), speaker quiet hours", source, len(muted))
+        if not resolved_speakers:
+            self._log_history(history_id, "", "blocked_speaker_quiet")
+            return {"result": RESULT_DROPPED_QUIET, "source": source, "rules": current_rules(self.entry.options)}
+
         message = packet_text(clean)
         _LOGGER.info(
             "House Voice: push from '%s' (lang %s), %d item(s)",
@@ -444,6 +467,12 @@ class VoiceEngine:
         )
         self._log_history(history_id, message, "spoken", items=clean["items"])
         return {"result": RESULT_SPOKEN, "source": source}
+
+    def _split_speaker_quiet(self, speakers: list[str], priority: str) -> tuple[list[str], list[str]]:
+        """Speakers allowed now, and those muted by their own quiet hours. Critical is never muted."""
+        if priority == "critical" or self.speaker_quiet is None:
+            return speakers, []
+        return split_quiet(speakers, self.speaker_quiet.data, dt_util.now().hour)
 
     def _dry_run_mode(self) -> bool:
         """The dry run option on the integration page. On: briefings are checked, never spoken."""

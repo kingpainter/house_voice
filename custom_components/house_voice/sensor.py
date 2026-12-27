@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
@@ -56,6 +57,7 @@ async def async_setup_entry(
         HouseVoiceStateSensor(coordinator, entry),
         HouseVoiceSpeakersOnlineSensor(coordinator, entry),
         HouseVoiceLastErrorSensor(runtime, entry),
+        HouseVoiceSelfTestSensor(coordinator, entry),
     ]
     for domain in runtime.integrations:
         entities += _integration_entities(runtime, entry, coordinator, domain)
@@ -102,6 +104,21 @@ def integration_device_info(entry: ConfigEntry, domain: str, name: str) -> dr.De
         name=name,
         model="Integration",
         via_device=(DOMAIN, entry.entry_id),
+    )
+
+
+def set_integration_device_enabled(hass: HomeAssistant, entry: ConfigEntry, domain: str, enabled: bool) -> None:
+    """Enable or disable an integration's device. It is disabled when the integration unregisters,
+    so it no longer looks live. Its entities are disabled with it. It is enabled again when the
+    integration says hello again. Does nothing when there is no device.
+    """
+    devices = dr.async_get(hass)
+    device = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_{domain}")})
+    if device is None:
+        return
+    devices.async_update_device(
+        device.id,
+        disabled_by=None if enabled else dr.DeviceEntryDisabler.USER,
     )
 
 
@@ -309,6 +326,41 @@ class HouseVoiceSpeakersOnlineSensor(CoordinatorEntity, SensorEntity):
             "total": len(rows),
             "offline": [row["name"] for row in offline],
             "offline_entity_ids": [row["entity_id"] for row in offline],
+            # Quiet hours per speaker, set with the set_speaker_quiet service
+            "quiet_hours": (self.coordinator.data or {}).get("quiet_windows", {}),
+        }
+
+
+class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
+    """The result of the last self test: its summary, and each check. Not run yet until the button is pressed."""
+
+    _attr_name = "House Voice Last Self Test"
+    _attr_unique_id = "house_voice_last_self_test"
+    _attr_icon = "mdi:stethoscope"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_device_info = device_info(entry)
+
+    def _record(self) -> dict[str, object] | None:
+        return (self.coordinator.data or {}).get("self_test")
+
+    @property
+    def native_value(self) -> str:
+        """The summary of the last self test, or not run."""
+        record = self._record()
+        return record["summary"] if record else "not run"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """When it ran, the counts, and each check."""
+        record = self._record() or {}
+        return {
+            "time": record.get("time"),
+            "failed": record.get("failed"),
+            "warnings": record.get("warnings"),
+            "checks": record.get("checks", []),
         }
 
 

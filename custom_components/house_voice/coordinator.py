@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: coordinator.py
 # Description: One coordinator per House Voice entry. Every minute, and soon after a speaker, a
 #              person or the integration registry changes, it reads the state that the sensors and
@@ -103,6 +103,8 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
             "tts_problem": tts_code,
             "queue_problem": queue_code,
             "watched_persons": list(options.get(CONF_PRESENCE_PERSONS) or []),
+            "self_test": runtime.diagnostics.self_test if runtime.diagnostics else None,
+            "quiet_windows": dict(runtime.speaker_quiet.data) if runtime.speaker_quiet else {},
         }
 
     def _apply_repairs(

@@ -1,9 +1,9 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: const.py
 # Description: Constants for House Voice Manager
 
 DOMAIN   = "house_voice"
-VERSION = "4.9.0"
+VERSION = "4.10.0"
 
 # Storage
 STORAGE_KEY             = "house_voice_events"
@@ -14,6 +14,8 @@ STORAGE_HABITS_KEY      = "house_voice_habits"
 STORAGE_INTEGRATIONS_KEY = "house_voice_integrations"
 STORAGE_ACTIVITY_KEY    = "house_voice_activity"
 STORAGE_PENDING_KEY     = "house_voice_pending"
+STORAGE_DIAGNOSTICS_KEY = "house_voice_diagnostics"
+STORAGE_SPEAKER_QUIET_KEY = "house_voice_speaker_quiet"
 
 # Services
 SERVICE_SAY       = "say"
@@ -26,6 +28,7 @@ SERVICE_TEST_SENSOR = "test_sensor"
 SERVICE_PUSH_BRIEFING = "push_briefing"
 SERVICE_REGISTER_INTEGRATION = "register_integration"
 SERVICE_UNREGISTER_INTEGRATION = "unregister_integration"
+SERVICE_SET_SPEAKER_QUIET = "set_speaker_quiet"
 
 # Panel
 PANEL_TITLE    = "House Voice"

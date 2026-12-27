@@ -1,4 +1,4 @@
-# VERSION = "4.9.0"
+# VERSION = "4.10.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker,
@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY
 from .coordinator import QUEUE_REASONS, TTS_REASONS
+from .diagnostics_store import self_test_record
 from .health import format_report, queue_problem, tts_problem
 from .push import RESULT_DRY_RUN, RESULT_REJECTED
 from .registry import list_rows
@@ -52,6 +53,10 @@ async def async_setup_entry(
         HouseVoiceSpeakerTestButton(hass, entry),
         HouseVoiceClearErrorButton(entry),
         HouseVoiceSelfTestButton(hass, entry),
+        *[
+            HouseVoiceSpeakerPhraseButton(hass, entry, row["entity_id"], row["name"])
+            for row in speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
+        ],
     ])
 
 
@@ -168,9 +173,7 @@ class HouseVoiceClearErrorButton(_DiagnosticButton):
 
     async def async_press(self) -> None:
         """Forget the last error."""
-        runtime = self._entry.runtime_data
-        runtime.errors.clear()
-        runtime.notify()
+        self._entry.runtime_data.clear_errors()
 
 
 class HouseVoiceSelfTestButton(_DiagnosticButton):
@@ -254,4 +257,38 @@ class HouseVoiceSelfTestButton(_DiagnosticButton):
             else:
                 checks.append(("Dry run packet", "warn", f"{outcome} for {online[0]}"))
 
-        _notify(hass, format_report(checks))
+        report = format_report(checks)
+        if runtime.diagnostics is not None:
+            runtime.diagnostics.set_self_test(
+                self_test_record(checks, now.isoformat(), report.splitlines()[0])
+            )
+        runtime.notify()
+        _notify(hass, report)
+
+
+class HouseVoiceSpeakerPhraseButton(_DiagnosticButton):
+    """Speaks a short test phrase on one speaker, so each speaker can be checked on its own."""
+
+    _attr_icon = "mdi:bullhorn"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str) -> None:
+        super().__init__(entry)
+        self._hass = hass
+        self._entity_id = entity_id
+        self._speaker_name = name
+        self._attr_name = f"House Voice Test {name}"
+        self._attr_unique_id = f"house_voice_test_{entity_id}"
+
+    async def async_press(self) -> None:
+        """Speak the phrase on this speaker only, if it is online."""
+        state = self._hass.states.get(self._entity_id)
+        if state is None or state.state in ("unavailable", "unknown"):
+            _notify(self._hass, f"{self._speaker_name} is not online, so nothing was sent.")
+            return
+        await self._entry.runtime_data.engine.say_text(
+            f"House Voice test af {self._speaker_name}.", [self._entity_id], priority="info"
+        )
+        _notify(
+            self._hass,
+            f"Test phrase sent to {self._speaker_name}. Quiet hours, for the house or for this speaker, can still stop it.",
+        )

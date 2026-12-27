@@ -1,3 +1,21 @@
+## [4.10.0] - 2026-12-27
+
+Contract v2.7, wire contract unchanged. Recent errors and the self test survive a restart, quiet hours can be set per speaker, each speaker has its own test button, and an unregistered integration's device is disabled.
+
+### Added
+- **Recent errors are saved.** `sensor.house_voice_last_error` keeps its last 10 entries across a restart (storage `house_voice_diagnostics`). Clear Last Error clears them in storage too. Integration counts were already kept.
+- **Last self test sensor** `sensor.house_voice_last_self_test`. Its state is the summary, and its attributes hold the time, the counts and each check. It is kept across a restart, and shows `not run` until the Self Test button is pressed the first time.
+- **Quiet hours per speaker.** `house_voice.set_speaker_quiet` mutes one speaker in its own hours, on top of the house quiet hours. Other speakers still play. Give `start` and `end` (0 to 23) to set the window, or neither to clear it. Critical announcements are never muted. The windows are kept in storage (`house_voice_speaker_quiet`) and shown in the `quiet_hours` attribute of `sensor.house_voice_speakers_online`.
+- **Test button per speaker**, `House Voice Test <name>`. It speaks a short phrase on that speaker only, if it is online.
+
+### Changed
+- **Unregistered integrations** have their device disabled, so it no longer looks live. Its entities are disabled with it. It is enabled again on the integration's next hello. Before, the device stayed enabled.
+- **Diagnostics download** now includes `self_test` and `speaker_quiet`.
+
+### Notes
+- Not yet run in Home Assistant CI or in a browser. The pure logic is tested without Home Assistant in `tests/test_speaker_quiet_diagnostics.py`.
+- Quiet hours per speaker are set with a service, not in the options page. They are not per area.
+
 ## [4.9.0] - 2026-12-27
 
 Contract v2.7, wire contract unchanged. Pending repeats survive a restart, the queue and TTS are checked, a self test button runs every check, and the diagnostic sensors share one state read.
