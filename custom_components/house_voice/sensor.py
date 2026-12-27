@@ -1,4 +1,4 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -58,6 +58,7 @@ async def async_setup_entry(
         HouseVoiceSpeakersOnlineSensor(coordinator, entry),
         HouseVoiceLastErrorSensor(runtime, entry),
         HouseVoiceSelfTestSensor(coordinator, entry),
+        HouseVoiceHealthSensor(coordinator, entry),
     ]
     for domain in runtime.integrations:
         entities += _integration_entities(runtime, entry, coordinator, domain)
@@ -328,6 +329,45 @@ class HouseVoiceSpeakersOnlineSensor(CoordinatorEntity, SensorEntity):
             "offline_entity_ids": [row["entity_id"] for row in offline],
             # Quiet hours per speaker, set with the set_speaker_quiet service
             "quiet_hours": (self.coordinator.data or {}).get("quiet_windows", {}),
+        }
+
+
+class HouseVoiceHealthSensor(CoordinatorEntity, SensorEntity):
+    """Health of House Voice, checked every minute: ok, warn or fail.
+
+    Not a diagnostic entity, so automations can use it. Its attributes list each check, the same
+    checks the Self Test button shows. The coordinator computes it, so it updates on the minute
+    and when a speaker or person changes.
+    """
+
+    _attr_name = "House Voice Health"
+    _attr_unique_id = "house_voice_health"
+    _attr_icon = "mdi:heart-pulse"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["ok", "warn", "fail"]
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_device_info = device_info(entry)
+
+    def _health(self) -> dict[str, object] | None:
+        return (self.coordinator.data or {}).get("health")
+
+    @property
+    def native_value(self) -> str | None:
+        """ok, warn or fail. None while the integration is still loading."""
+        health = self._health()
+        return health["status"] if health else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """How many checks failed or warn, when it was checked, and each check."""
+        health = self._health() or {}
+        return {
+            "failed": health.get("failed"),
+            "warnings": health.get("warnings"),
+            "time": health.get("time"),
+            "checks": health.get("checks", []),
         }
 
 

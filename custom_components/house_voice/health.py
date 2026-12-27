@@ -1,8 +1,9 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 # File: health.py
-# Description: Health checks for House Voice Manager: how long each speaker has been offline.
-#              Pure helpers with no Home Assistant imports, so they can be unit tested. The
-#              repairs are raised from __init__.py once a minute.
+# Description: Health checks for House Voice Manager. Pure helpers with no Home Assistant imports,
+#              so they can be unit tested: speaker offline tracking, the queue and TTS checks, the
+#              health checks that the coordinator and the self test share, the overall status, and
+#              whether a state change is worth a refresh. The repairs are raised from coordinator.py.
 
 from __future__ import annotations
 
@@ -16,6 +17,25 @@ SPEAKER_OFFLINE_AFTER = timedelta(minutes=60)
 QUEUE_STALL_SECONDS = 300
 # This many announcements waiting at once means the queue cannot keep up.
 QUEUE_BACKLOG_MAX = 20
+
+# Readable reasons, by problem code. Used by the repairs, the health checks and the self test.
+QUEUE_REASONS = {
+    "worker_dead": "the queue worker has stopped while announcements are waiting",
+    "stalled": "the current announcement has been playing for more than five minutes",
+    "backlog": "announcements are piling up in the queue",
+}
+TTS_REASONS = {
+    "service_missing": "the tts.speak service does not exist",
+    "entity_missing": "the text-to-speech entity does not exist",
+    "entity_unavailable": "the text-to-speech entity is unavailable",
+}
+
+# Registry status values (registry.py). Written here so this module imports nothing from it.
+_STATUS_DISCONNECTED = "disconnected"
+_STATUS_WAITING = "waiting"
+
+# Entity states that mean a device cannot be used right now.
+_UNUSABLE_STATES = ("unavailable", "unknown")
 
 
 def track_speakers(
@@ -67,9 +87,76 @@ def tts_problem(has_service: bool, state: str | None) -> str | None:
         return "service_missing"
     if state is None:
         return "entity_missing"
-    if state in ("unavailable", "unknown"):
+    if state in _UNUSABLE_STATES:
         return "entity_unavailable"
     return None
+
+
+def health_checks(
+    integrations: list[dict[str, Any]],
+    speakers: list[dict[str, Any]],
+    tts_entity: str,
+    tts_code: str | None,
+    queue: dict[str, Any],
+    queue_code: str | None,
+    repeats: dict[str, Any],
+) -> list[tuple[str, str, str]]:
+    """The static health checks, as (name, level, detail). Levels are ok, warn and fail.
+
+    integrations are registry rows (name, status). speakers are speaker rows (name, online).
+    The dry run packet is not here: it sends a packet, so only the self test does it.
+    """
+    checks: list[tuple[str, str, str]] = []
+
+    if not integrations:
+        checks.append(("Integrations", "warn", "none registered"))
+    else:
+        down = [row["name"] for row in integrations if row["status"] == _STATUS_DISCONNECTED]
+        waiting = [row["name"] for row in integrations if row["status"] == _STATUS_WAITING]
+        if down:
+            checks.append(("Integrations", "fail", "disconnected: " + ", ".join(down)))
+        elif waiting:
+            checks.append(("Integrations", "warn", f"{len(waiting)} waiting for contact"))
+        else:
+            checks.append(("Integrations", "ok", f"{len(integrations)} connected"))
+
+    offline = [row["name"] for row in speakers if not row["online"]]
+    if not speakers:
+        checks.append(("Speakers", "fail", "no speakers selected"))
+    elif len(offline) == len(speakers):
+        checks.append(("Speakers", "fail", "none online"))
+    elif offline:
+        checks.append(("Speakers", "warn", "offline: " + ", ".join(offline)))
+    else:
+        checks.append(("Speakers", "ok", f"{len(speakers)} online"))
+
+    if tts_code:
+        checks.append(("Text to speech", "fail", TTS_REASONS[tts_code]))
+    else:
+        checks.append(("Text to speech", "ok", tts_entity))
+
+    if queue_code:
+        level = "warn" if queue_code == "backlog" else "fail"
+        checks.append(("Queue", level, QUEUE_REASONS[queue_code]))
+    else:
+        checks.append(("Queue", "ok", f"{int(queue.get('size', 0))} waiting"))
+
+    if repeats:
+        checks.append(("Repeats", "warn", f"{len(repeats)} waiting for acknowledgement"))
+    else:
+        checks.append(("Repeats", "ok", "none waiting"))
+
+    return checks
+
+
+def overall_status(checks: list[tuple[str, str, str]]) -> str:
+    """ok when every check is ok, warn when one has a warning, fail when one has failed."""
+    levels = {level for _, level, _ in checks}
+    if "fail" in levels:
+        return "fail"
+    if "warn" in levels:
+        return "warn"
+    return "ok"
 
 
 def format_report(checks: list[tuple[str, str, str]]) -> str:
@@ -88,6 +175,25 @@ def format_report(checks: list[tuple[str, str, str]]) -> str:
     return "\n".join([summary, *lines])
 
 
+def _available(state: str | None) -> bool:
+    return state is not None and state not in _UNUSABLE_STATES
+
+
+def changed_for_refresh(
+    entity_id: str, persons: list[str], old_state: str | None, new_state: str | None
+) -> bool:
+    """Whether a state change of a watched entity is worth a refresh.
+
+    A person changing (home, away) always is. A speaker only when it becomes usable or unusable.
+    Changes inside a playing speaker, such as its position or volume, are not.
+    """
+    if old_state == new_state:
+        return False
+    if entity_id in persons:
+        return True
+    return _available(old_state) != _available(new_state)
+
+
 def disconnected_domains(rows: list[dict[str, object]]) -> dict[str, str]:
     """Domain to name for every integration whose status is disconnected.
 
@@ -97,5 +203,5 @@ def disconnected_domains(rows: list[dict[str, object]]) -> dict[str, str]:
     return {
         str(row["domain"]): str(row["name"])
         for row in rows
-        if row.get("status") == "disconnected"
+        if row.get("status") == _STATUS_DISCONNECTED
     }

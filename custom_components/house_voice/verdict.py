@@ -1,4 +1,4 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 """Verdict reader: turn an integration's hv_status and hv_text into a spoken sentence.
 
 House Voice holds no sentences of its own. An entity is read only through the verdict an

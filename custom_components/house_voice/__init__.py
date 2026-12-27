@@ -1,4 +1,4 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -64,6 +64,7 @@ from .registry import (  # noqa: E402
 from .terms import rules  # noqa: E402
 from .verdict import compose, read_entity  # noqa: E402
 from .coordinator import HouseVoiceCoordinator  # noqa: E402
+from .health import changed_for_refresh  # noqa: E402
 from .pending import HouseVoicePending  # noqa: E402
 from .diagnostics_store import HouseVoiceDiagnostics  # noqa: E402
 from .speaker_quiet import HouseVoiceSpeakerQuiet  # noqa: E402
@@ -99,7 +100,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.10.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.11.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -215,15 +216,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data.coordinator = coordinator
     await coordinator.async_config_entry_first_refresh()
 
+    entry.async_on_unload(coordinator.cancel_refresh)
+    persons = list(entry.options.get(CONF_PRESENCE_PERSONS) or [])
+
     @callback
     def _on_watched_change(event) -> None:
-        """A selected speaker or person changed state: refresh the diagnostics now."""
-        coordinator.request_refresh()
+        """A selected speaker or person changed. Refresh only when it matters (see health.changed_for_refresh)."""
+        old = event.data.get("old_state")
+        new = event.data.get("new_state")
+        if changed_for_refresh(
+            event.data["entity_id"],
+            persons,
+            old.state if old is not None else None,
+            new.state if new is not None else None,
+        ):
+            coordinator.request_refresh()
 
-    watched = [
-        *(entry.options.get(CONF_SPEAKERS) or []),
-        *(entry.options.get(CONF_PRESENCE_PERSONS) or []),
-    ]
+    watched = [*(entry.options.get(CONF_SPEAKERS) or []), *persons]
     if watched:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_watched_change))
 

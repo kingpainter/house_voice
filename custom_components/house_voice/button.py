@@ -1,13 +1,14 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
-#              the connections, send a dry-run test packet, speak a test phrase on one speaker,
-#              and clear the last error. All of them are in the diagnostic section.
+#              the connections, send a dry-run test packet, speak a test phrase on one speaker
+#              (or each speaker), and clear the last error. The self test uses the same health
+#              checks as the health sensor, plus a dry-run packet. All of them are in the
+#              diagnostic section.
 
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -18,10 +19,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY
-from .coordinator import QUEUE_REASONS, TTS_REASONS
+from .const import CONF_SPEAKERS
 from .diagnostics_store import self_test_record
-from .health import format_report, queue_problem, tts_problem
+from .health import format_report
 from .push import RESULT_DRY_RUN, RESULT_REJECTED
 from .registry import list_rows
 from .sensor import device_info, speaker_rows
@@ -46,7 +46,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the diagnostics buttons."""
+    """Set up the diagnostics buttons, and one test phrase button per speaker."""
     async_add_entities([
         HouseVoiceCheckConnectionsButton(hass, entry),
         HouseVoiceDryRunTestButton(hass, entry),
@@ -172,12 +172,12 @@ class HouseVoiceClearErrorButton(_DiagnosticButton):
     _attr_icon = "mdi:close-circle-outline"
 
     async def async_press(self) -> None:
-        """Forget the last error."""
+        """Forget the last error, also in storage."""
         self._entry.runtime_data.clear_errors()
 
 
 class HouseVoiceSelfTestButton(_DiagnosticButton):
-    """Runs every health check once and writes the result to the notifications."""
+    """Refreshes the health checks, sends a dry run packet, and keeps and shows the result."""
 
     _attr_name = "House Voice Self Test"
     _attr_unique_id = "house_voice_self_test"
@@ -188,63 +188,21 @@ class HouseVoiceSelfTestButton(_DiagnosticButton):
         self._hass = hass
 
     async def async_press(self) -> None:
-        """Check integrations, speakers, TTS, the queue, saved repeats and a dry run packet."""
+        """Run the health checks now, add the dry run packet, and keep the result."""
         hass = self._hass
-        entry = self._entry
-        runtime = entry.runtime_data
+        runtime = self._entry.runtime_data
+        coordinator = runtime.coordinator
         now = dt_util.utcnow()
-        checks: list[tuple[str, str, str]] = []
 
-        rows = list_rows(runtime.integrations, now, interval_seconds(entry.options), runtime.contacted)
-        if not rows:
-            checks.append(("Integrations", "warn", "none registered"))
-        else:
-            down = [row["name"] for row in rows if row["status"] == "disconnected"]
-            waiting = [row["name"] for row in rows if row["status"] == "waiting"]
-            if down:
-                checks.append(("Integrations", "fail", "disconnected: " + ", ".join(down)))
-            elif waiting:
-                checks.append(("Integrations", "warn", f"{len(waiting)} waiting for contact"))
-            else:
-                checks.append(("Integrations", "ok", f"{len(rows)} connected"))
+        # The same checks as the health sensor, read now rather than at the last minute
+        await coordinator.async_refresh()
+        data = coordinator.data or {}
+        checks = [
+            (check["name"], check["level"], check["detail"])
+            for check in data.get("health", {}).get("checks", [])
+        ]
 
-        speakers = speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
-        offline = [row["name"] for row in speakers if not row["online"]]
-        if not speakers:
-            checks.append(("Speakers", "fail", "no speakers selected"))
-        elif len(offline) == len(speakers):
-            checks.append(("Speakers", "fail", "none online"))
-        elif offline:
-            checks.append(("Speakers", "warn", "offline: " + ", ".join(offline)))
-        else:
-            checks.append(("Speakers", "ok", f"{len(speakers)} online"))
-
-        tts_entity = entry.options.get(CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY)
-        tts_state = hass.states.get(tts_entity)
-        tts_code = tts_problem(
-            hass.services.has_service("tts", "speak"),
-            tts_state.state if tts_state is not None else None,
-        )
-        if tts_code:
-            checks.append(("Text to speech", "fail", TTS_REASONS[tts_code]))
-        else:
-            checks.append(("Text to speech", "ok", tts_entity))
-
-        queue = runtime.engine.queue_status(time.monotonic())
-        queue_code = queue_problem(queue)
-        if queue_code:
-            level = "warn" if queue_code == "backlog" else "fail"
-            checks.append(("Queue", level, QUEUE_REASONS[queue_code]))
-        else:
-            checks.append(("Queue", "ok", f"{queue['size']} waiting"))
-
-        repeats = runtime.engine.pending_acks()
-        if repeats:
-            checks.append(("Repeats", "warn", f"{len(repeats)} waiting for acknowledgement"))
-        else:
-            checks.append(("Repeats", "ok", "none waiting"))
-
-        online = [row["entity_id"] for row in speakers if row["online"]][:1]
+        online = [row["entity_id"] for row in data.get("speakers", []) if row["online"]][:1]
         if not online:
             checks.append(("Dry run packet", "warn", "no speaker online to check against"))
         else:

@@ -1,3 +1,19 @@
+## [4.11.0] - 2026-12-27
+
+Contract v2.7, wire contract unchanged. One set of health checks for the health sensor and the self test, a continuous health sensor, and fewer refreshes.
+
+### Added
+- **Health sensor** `sensor.house_voice_health`: `ok`, `warn` or `fail`, checked every minute. Its attributes list each check and the counts. It is not a diagnostic entity, so automations can use it.
+
+### Changed
+- **One source for the health checks.** The coordinator computes them, and the self test uses the same result, plus a dry run packet. Before, the self test had its own copy of the checks.
+- **Refreshes are debounced.** Requests within 2 seconds share one refresh. A speaker reports many changes while it plays, and these now cause one read.
+- **Only relevant state changes refresh.** A person moving always does. A speaker only when it becomes usable or unusable. Changes inside a playing speaker, such as its position, do not.
+
+### Notes
+- Not yet run in Home Assistant CI or in a browser. The shared checks and the refresh rule are tested without Home Assistant in `tests/test_health_checks.py`. The debounce itself is not unit tested.
+- `sensor.house_voice_health` and `sensor.house_voice_last_self_test` are separate on purpose: the first is continuous, the second keeps the last manual run with its dry run packet.
+
 ## [4.10.0] - 2026-12-27
 
 Contract v2.7, wire contract unchanged. Recent errors and the self test survive a restart, quiet hours can be set per speaker, each speaker has its own test button, and an unregistered integration's device is disabled.

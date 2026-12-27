@@ -1,9 +1,10 @@
-# VERSION = "4.10.0"
+# VERSION = "4.11.0"
 # File: coordinator.py
 # Description: One coordinator per House Voice entry. Every minute, and soon after a speaker, a
 #              person or the integration registry changes, it reads the state that the sensors and
-#              the diagnostics show, and raises or clears the repairs. The entities read the result
-#              instead of each reading the states on their own.
+#              the diagnostics show, computes the health checks, and raises or clears the repairs.
+#              Refresh requests within a short window share one refresh, so a burst of changes
+#              causes one read.
 
 from __future__ import annotations
 
@@ -13,12 +14,22 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY, DOMAIN
-from .health import disconnected_domains, queue_problem, track_speakers, tts_problem
+from .health import (
+    QUEUE_REASONS,
+    TTS_REASONS,
+    disconnected_domains,
+    health_checks,
+    overall_status,
+    queue_problem,
+    track_speakers,
+    tts_problem,
+)
 from .registry import list_rows
 from .repairs import (
     clear_issue_integration_disconnected,
@@ -37,17 +48,9 @@ _LOGGER = logging.getLogger(__name__)
 
 UPDATE_INTERVAL = timedelta(seconds=60)
 
-# Readable reasons for the repairs and the self test, by problem code (health.py)
-QUEUE_REASONS = {
-    "worker_dead": "the queue worker has stopped while announcements are waiting",
-    "stalled": "the current announcement has been playing for more than five minutes",
-    "backlog": "announcements are piling up in the queue",
-}
-TTS_REASONS = {
-    "service_missing": "the tts.speak service does not exist",
-    "entity_missing": "the text-to-speech entity does not exist",
-    "entity_unavailable": "the text-to-speech entity is unavailable",
-}
+# Refresh requests within this many seconds share one refresh. A speaker reports many changes
+# while it plays; this turns them into one read.
+REFRESH_DEBOUNCE_SECONDS = 2
 
 
 class HouseVoiceCoordinator(DataUpdateCoordinator):
@@ -63,14 +66,31 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
         )
         self.entry = entry
         self.runtime = runtime
+        self._refresh_cancel: Any = None
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """The minute update: the state, then the repairs that follow from it."""
+        """The minute update: the state, then the health checks and the repairs that follow from it."""
         return self.snapshot(dt_util.utcnow())
 
+    @callback
     def request_refresh(self) -> None:
-        """Refresh soon, without waiting for the minute. Safe to call from a callback."""
-        self.hass.async_create_task(self.async_request_refresh())
+        """Refresh soon, without waiting for the minute. Calls within the debounce window share one refresh."""
+        if self._refresh_cancel is not None:
+            return
+        self._refresh_cancel = async_call_later(self.hass, REFRESH_DEBOUNCE_SECONDS, self._fire_refresh)
+
+    @callback
+    def _fire_refresh(self, _now: Any) -> None:
+        """The debounce window is over: refresh now."""
+        self._refresh_cancel = None
+        self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def cancel_refresh(self) -> None:
+        """Drop a refresh that is waiting in the debounce window, when the entry unloads."""
+        if self._refresh_cancel is not None:
+            self._refresh_cancel()
+            self._refresh_cancel = None
 
     def snapshot(self, now) -> dict[str, Any]:
         """Read everything the entities show, raise or clear the repairs, and return the result."""
@@ -92,6 +112,16 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
 
         self._apply_repairs(integrations, speakers, tts_code, queue_code, now)
 
+        checks = health_checks(
+            integrations=integrations,
+            speakers=speakers,
+            tts_entity=tts_entity,
+            tts_code=tts_code,
+            queue=queue,
+            queue_code=queue_code,
+            repeats=runtime.engine.pending_acks(),
+        )
+
         return {
             "integrations": integrations,
             "speakers": speakers,
@@ -103,6 +133,13 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
             "tts_problem": tts_code,
             "queue_problem": queue_code,
             "watched_persons": list(options.get(CONF_PRESENCE_PERSONS) or []),
+            "health": {
+                "status": overall_status(checks),
+                "time": now.isoformat(),
+                "failed": sum(1 for _, level, _ in checks if level == "fail"),
+                "warnings": sum(1 for _, level, _ in checks if level == "warn"),
+                "checks": [{"name": name, "level": level, "detail": detail} for name, level, detail in checks],
+            },
             "self_test": runtime.diagnostics.self_test if runtime.diagnostics else None,
             "quiet_windows": dict(runtime.speaker_quiet.data) if runtime.speaker_quiet else {},
         }
