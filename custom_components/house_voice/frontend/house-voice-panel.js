@@ -879,14 +879,14 @@ class HouseVoicePanel extends HTMLElement {
 
   // Time since an ISO timestamp, in Danish, for the integrations tab
   _ago(iso) {
-    if (!iso) return "aldrig";
+    if (!iso) return this._tr("never");
     const sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-    if (sec < 60) return "lige nu";
+    if (sec < 60) return this._tr("just now");
     const min = Math.round(sec / 60);
-    if (min < 60) return `for ${min} min. siden`;
+    if (min < 60) return this._tr("{n} min ago").replace("{n}", min);
     const hrs = Math.round(min / 60);
-    if (hrs < 48) return `for ${hrs} t. siden`;
-    return `for ${Math.round(hrs / 24)} dage siden`;
+    if (hrs < 48) return this._tr("{n} h ago").replace("{n}", hrs);
+    return this._tr("{n} days ago").replace("{n}", Math.round(hrs / 24));
   }
 
   _locale() { return this._lang() === "da" ? "da-DK" : "en-GB"; }
@@ -946,158 +946,152 @@ class HouseVoicePanel extends HTMLElement {
     return this._tr(hint);
   }
 
+  // Health detail text from health.py. Detail lines with numbers or names keep them.
+  _detailText(detail) {
+    const patterns = [
+      [/^disconnected: (.+)$/, "disconnected: {list}"],
+      [/^offline: (.+)$/, "offline: {list}"],
+      [/^(\d+) waiting for contact$/, "{n} waiting for contact"],
+      [/^(\d+) connected$/, "{n} connected"],
+      [/^(\d+) online$/, "{n} online"],
+      [/^(\d+) waiting for acknowledgement$/, "{n} waiting for acknowledgement"],
+      [/^(\d+) waiting$/, "{n} waiting"],
+    ];
+    for (const [re, template] of patterns) {
+      const m = detail.match(re);
+      if (m) return this._tr(template).replace(/\{n\}|\{list\}/, m[1]);
+    }
+    return this._tr(detail);
+  }
+
   _integrationsHTML() {
     const esc = (s) => this._esc(s);
-    const t = (k, v) => this._t(k, v);
+    const tr = (s, vars = {}) => Object.entries(vars).reduce((x, [k, v]) => x.replace(`{${k}}`, v), this._tr(s));
     const integrations = this._integrations || [];
     const speakers = this._speakers || [];
     const health = this._health;
-
-    const connected = integrations.filter(i => i.status === "connected");
-    const waiting = integrations.filter(i => i.status === "waiting");
-    const down = integrations.filter(i => i.status === "disconnected");
+    const order = { disconnected: 0, waiting: 1, connected: 2 };
+    const dotFor = { connected: "ok", waiting: "warn", disconnected: "bad" };
+    const statusLabel = { connected: tr("Connected"), waiting: tr("Waiting"), disconnected: tr("Disconnected") };
+    const countLabels = [["spoken", "Spoken"], ["dry_run", "Dry run"], ["dropped_quiet_hours", "Quiet hours"],
+                         ["dropped_nobody_home", "Nobody home"], ["rejected", "Rejected"]];
     const offline = speakers.filter(s => !s.online);
     const onlineCount = speakers.length - offline.length;
-    const healthLabel = { ok: t("ok"), warn: t("warn"), fail: t("fail") };
+    const checks = ((health && health.checks) || []).filter(c => c.level !== "ok");
+    const healthLabel = { ok: tr("OK"), warn: tr("Warning"), fail: tr("Error") };
 
-    // What needs attention, first: integrations, speakers, then the checks, each with its next step.
-    const attention = [];
-    down.forEach(i => attention.push(`<li><b>${esc(i.name)}</b>: ${t("noContact", { ago: this._ago(i.last_seen) })}</li>`));
-    offline.forEach(s => attention.push(`<li><b>${esc(s.name)}</b> ${t("offline")}${s.area ? " " + t("offlineIn", { area: esc(s.area) }) : ""}.</li>`));
-    ((health && health.checks) || [])
-      .filter(c => c.level !== "ok" && ["Text to speech", "Queue", "Repeats", "Speakers"].includes(c.name))
-      .forEach(c => attention.push(
-        `<li><b>${esc(c.name)}</b>: ${esc(c.detail)}${c.action ? `<br><span class="hv-muted">${esc(this._actionText(c.action))}</span>` : ""}</li>`));
-
-    const attentionHTML = attention.length
-      ? `<div class="hv-attn"><b>${t("attention", { n: attention.length })}</b><ul>${attention.join("")}</ul></div>`
-      : `<div class="hv-attn ok">${t("allOk")}</div>`;
-
-    const hints = this._hints || [];
-    const hintsHTML = hints.length
-      ? `<div class="hv-attn ok"><b>${t("nextSteps")}</b><ul>${hints.map(h => `<li>${esc(this._hintText(h))}</li>`).join("")}</ul></div>`
-      : "";
-
+    // Status line: how many checks need attention, and the overall health.
     const summary = `
       <div class="hv-summary">
-        <div class="hv-stat"><b>${connected.length}</b> ${t("connected").toLowerCase()}</div>
-        <div class="hv-stat"><b>${waiting.length}</b> ${t("waiting").toLowerCase()}</div>
-        <div class="hv-stat ${down.length ? "bad" : ""}"><b>${down.length}</b> ${t("disconnected").toLowerCase()}</div>
-        <div class="hv-stat ${offline.length ? "warn" : ""}"><b>${onlineCount}/${speakers.length}</b> ${t("speakersOnline")}</div>
-        ${health ? `<div class="hv-health ${esc(health.status)}">${t("health")}: ${healthLabel[health.status] || esc(health.status)}</div>` : ""}
+        <span class="hv-pill ${checks.length ? (health.status === "fail" ? "bad" : "warn") : "ok"}">${checks.length ? tr("{n} need attention", { n: checks.length }) : tr("All running")}</span>
+        ${health ? `<span class="hv-muted">${tr("Health")}: ${healthLabel[health.status] || esc(health.status)}</span>` : ""}
       </div>`;
 
-    const counts = [
-      ["spoken", t("spoken")],
-      ["dry_run", t("dryRun")],
-      ["dropped_quiet_hours", t("quiet")],
-      ["dropped_nobody_home", t("nobody")],
-      ["rejected", t("rejected")],
-    ];
+    // Each problem with its next step, from the health checks.
+    const attentionHTML = checks.length ? `
+      <div class="hv-attn">
+        <div class="hv-attn-title">${tr("Needs attention")}</div>
+        ${checks.map(c => `
+          <div class="hv-attn-item">
+            <div><b>${esc(tr(c.name))}</b> · ${esc(this._detailText(c.detail))}</div>
+            ${c.action ? `<div class="hv-action">${esc(this._actionText(c.action))}</div>` : ""}
+          </div>`).join("")}
+      </div>` : "";
 
-    const card = (i) => {
+    const hints = this._hints || [];
+    const hintsHTML = hints.length ? `
+      <div class="hv-hints">
+        <div class="hv-attn-title">${tr("Next steps")}</div>
+        <ul>${hints.map(h => `<li>${esc(this._hintText(h))}</li>`).join("")}</ul>
+      </div>` : "";
+
+    // Integrations: problems first, then waiting, then connected.
+    const row = (i) => {
       const c = i.counts || {};
-      const chips = counts
-        .filter(([key]) => c[key])
-        .map(([key, label]) => `<span class="hv-chip ${key === "rejected" ? "bad" : ""}">${label} ${c[key]}</span>`)
-        .join("");
-      const spoken = i.sends_briefings
-        ? t("lastSpoke", { ago: this._ago(i.last_spoken) })
-        : t("neverSpoke");
+      const counts = countLabels.filter(([k]) => c[k]).map(([k, label]) => `${tr(label)} ${c[k]}`).join(" · ");
+      const spoke = i.sends_briefings ? tr("Spoke {ago}", { ago: this._ago(i.last_spoken) }) : tr("Has not spoken yet");
+      const dot = dotFor[i.status] || "warn";
       return `
-        <div class="hv-int">
-          <div class="hv-int-top">
-            <span class="hv-int-name">${esc(i.name)}</span>
-            <span class="hv-muted">v${esc(i.version)}</span>
-          </div>
-          <div class="hv-int-meta">${esc(i.domain)} · ${t("lastSeen", { ago: this._ago(i.last_seen) })} · ${spoken}</div>
-          <div class="hv-chips">${chips || `<span class="hv-muted">${t("noMessages")}</span>`}</div>
+        <div class="hv-row" title="${esc(counts || tr("No messages yet"))}">
+          <span class="hv-dot ${dot}"></span>
+          <span class="hv-row-name">${esc(i.name)}</span>
+          <span class="hv-row-meta">v${esc(i.version)} · ${tr("Seen {ago}", { ago: this._ago(i.last_seen) })} · ${spoke}</span>
+          <span class="hv-row-status ${dot}">${statusLabel[i.status] || esc(i.status)}</span>
         </div>`;
     };
+    const sorted = [...integrations].sort((a, b) =>
+      (order[a.status] ?? 3) - (order[b.status] ?? 3) || String(a.name).localeCompare(String(b.name), this._lang()));
+    const integrationsHTML = `
+      <section class="hv-section">
+        <h3>${tr("Integrations ({n})", { n: integrations.length })}</h3>
+        ${integrations.length ? sorted.map(row).join("") : `<div class="empty">${tr("No integration has said hello yet.")}</div>`}
+      </section>`;
 
-    const group = (title, list, open) => list.length
-      ? `<details class="hv-group" ${open ? "open" : ""}><summary>${title} (${list.length})</summary>${list.map(card).join("")}</details>`
-      : "";
-
-    const integrationsHTML = integrations.length
-      ? group(t("disconnected"), down, true) + group(t("waiting"), waiting, true) + group(t("connected"), connected, false)
-      : `<div class="empty">${t("noIntegrations")}</div>`;
-
-    // Speakers grouped by area, with the area's online count. Speakers without an area go last.
-    const areas = {};
-    speakers.forEach(s => {
-      const key = s.area || t("noRoom");
-      if (!areas[key]) areas[key] = [];
-      areas[key].push(s);
-    });
-    const areaNames = Object.keys(areas).sort((a, b) => (a === t("noRoom")) - (b === t("noRoom")) || a.localeCompare(b, this._lang()));
-
+    // Speakers grouped by room. Speakers without a room go last.
     const speakerRow = (s) => {
       const q = s.quiet;
       const pad = (h) => String(h).padStart(2, "0");
-      const quietBadge = q ? `<span class="hv-chip">🌙 ${pad(q.start)}–${pad(q.end)}</span>` : "";
+      const quiet = q ? `<span class="hv-chip">🌙 ${pad(q.start)}–${pad(q.end)}</span>` : "";
       return `
-        <div class="hv-spk ${s.online ? "" : "off"}">
-          <span class="hv-dot"></span>
-          <span class="hv-name">${esc(s.name)}</span>
-          <span class="hv-id">${esc(s.entity_id)}</span>
-          ${quietBadge}
-          <span class="badge" style="${s.online ? "background:rgba(34,197,94,0.12);color:#16a34a" : "background:rgba(239,68,68,0.12);color:#dc2626"}">${s.online ? t("online") : t("offlineBadge")}</span>
+        <div class="hv-row ${s.online ? "" : "off"}">
+          <span class="hv-dot ${s.online ? "ok" : "bad"}"></span>
+          <span class="hv-row-name">${esc(s.name)}</span>
+          <span class="hv-row-meta">${esc(s.entity_id)}</span>
+          ${quiet}
+          <span class="hv-row-status ${s.online ? "ok" : "bad"}">${s.online ? tr("Online") : tr("Offline")}</span>
         </div>`;
     };
-
-    const speakersHTML = speakers.length
+    const noRoom = tr("No room");
+    const areas = {};
+    speakers.forEach(s => { const key = s.area || noRoom; (areas[key] ||= []).push(s); });
+    const areaNames = Object.keys(areas).sort((a, b) => (a === noRoom) - (b === noRoom) || a.localeCompare(b, this._lang()));
+    const speakersBody = speakers.length
       ? areaNames.map(area => {
           const list = areas[area];
-          const online = list.filter(s => s.online).length;
-          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${online}/${list.length} ${t("online").toLowerCase()}</span></div>${list.map(speakerRow).join("")}`;
+          const on = list.filter(s => s.online).length;
+          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${on}/${list.length} ${tr("Online").toLowerCase()}</span></div>${list.map(speakerRow).join("")}`;
         }).join("")
-      : `<div class="empty">${t("noSpeakers")}</div>`;
+      : `<div class="empty">${tr("No speakers chosen. Choose them in the House Voice settings.")}</div>`;
+    const speakersHTML = `
+      <section class="hv-section">
+        <h3>${tr("Speakers ({online}/{total} online)", { online: onlineCount, total: speakers.length })}</h3>
+        ${speakersBody}
+      </section>`;
 
-    return `
-      <div class="integrations-tab">
-        ${summary}
-        ${attentionHTML}
-        ${hintsHTML}
-        <h3>${t("interval", { s: this._interval })}</h3>
-        ${integrationsHTML}
-        <h3>${t("byRoom")}</h3>
-        ${speakersHTML}
-      </div>`;
+    return `<div class="integrations-tab">${summary}${attentionHTML}${hintsHTML}${integrationsHTML}${speakersHTML}</div>`;
   }
 
   _integrationsCss() {
     return `
-      .hv-summary { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
-      .hv-stat { padding:8px 14px; border-radius:12px; border:1px solid rgba(148,163,184,0.25); font-size:13px; }
-      .hv-stat b { font-size:16px; margin-right:4px; }
-      .hv-stat.bad { border-color:rgba(239,68,68,0.45); color:#dc2626; }
-      .hv-stat.warn { border-color:rgba(245,158,11,0.45); color:#b45309; }
-      .hv-health { margin-left:auto; font-size:12px; font-weight:600; padding:6px 12px; border-radius:20px; }
-      .hv-health.ok { background:rgba(34,197,94,0.12); color:#16a34a; }
-      .hv-health.warn { background:rgba(245,158,11,0.12); color:#b45309; }
-      .hv-health.fail { background:rgba(239,68,68,0.12); color:#dc2626; }
-      .hv-attn { border-left:4px solid #dc2626; padding:10px 14px; margin-bottom:16px; background:rgba(239,68,68,0.06); border-radius:8px; font-size:13px; }
-      .hv-attn.ok { border-left-color:#16a34a; background:rgba(34,197,94,0.06); }
-      .hv-attn ul { margin:6px 0 0 18px; padding:0; }
-      .hv-attn li { margin:3px 0; }
-      .hv-group { margin:14px 0 6px; }
-      .hv-group > summary { cursor:pointer; font-weight:600; font-size:14px; padding:6px 0; }
-      .hv-int { padding:12px 14px; border:1px solid rgba(148,163,184,0.25); border-radius:12px; margin:8px 0; }
-      .hv-int-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-      .hv-int-name { font-weight:600; }
-      .hv-int-meta, .hv-muted { font-size:12px; color:var(--sub); }
-      .hv-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+      .integrations-tab { max-width: 880px; }
+      .hv-summary { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+      .hv-pill { font-weight:600; font-size:13px; padding:6px 12px; border-radius:20px; }
+      .hv-pill.ok { background:rgba(34,197,94,0.12); color:#16a34a; }
+      .hv-pill.warn { background:rgba(245,158,11,0.12); color:#b45309; }
+      .hv-pill.bad { background:rgba(239,68,68,0.12); color:#dc2626; }
+      .hv-attn, .hv-hints { border-left:4px solid #f59e0b; background:rgba(245,158,11,0.06); padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; }
+      .hv-hints { border-left-color:#14b8a6; background:rgba(20,184,166,0.06); }
+      .hv-attn-title { font-weight:600; margin-bottom:6px; }
+      .hv-attn-item { margin:8px 0; }
+      .hv-action { color:var(--sub); margin-top:2px; }
+      .hv-hints ul { margin:4px 0 0 18px; padding:0; }
+      .hv-section { margin-top:20px; }
+      .hv-section h3 { font-size:14px; margin:0 0 6px; }
+      .hv-row { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid rgba(148,163,184,0.2); border-radius:10px; margin:6px 0; font-size:13px; }
+      .hv-row.off { opacity:0.75; }
+      .hv-row-name { font-weight:600; }
+      .hv-row-meta { color:var(--sub); font-size:12px; flex:1; }
+      .hv-row-status { font-size:12px; font-weight:600; white-space:nowrap; }
+      .hv-row-status.ok { color:#16a34a; }
+      .hv-row-status.warn { color:#b45309; }
+      .hv-row-status.bad { color:#dc2626; }
+      .hv-dot { width:8px; height:8px; border-radius:50%; flex:none; background:#94a3b8; }
+      .hv-dot.ok { background:#16a34a; }
+      .hv-dot.warn { background:#f59e0b; }
+      .hv-dot.bad { background:#dc2626; }
+      .hv-area { margin:14px 0 2px; font-weight:600; font-size:13px; display:flex; justify-content:space-between; }
       .hv-chip { font-size:11px; padding:2px 8px; border-radius:12px; background:rgba(148,163,184,0.14); }
-      .hv-chip.bad { background:rgba(239,68,68,0.12); color:#dc2626; }
-      .hv-area { margin:14px 0 4px; font-weight:600; font-size:13px; display:flex; justify-content:space-between; }
-      .hv-spk { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; border:1px solid rgba(148,163,184,0.2); margin:6px 0; font-size:13px; }
-      .hv-spk.off { opacity:0.75; }
-      .hv-spk .hv-name { font-weight:600; }
-      .hv-spk .hv-id { color:var(--sub); font-size:11px; }
-      .hv-spk .badge { margin-left:auto; }
-      .hv-dot { width:8px; height:8px; border-radius:50%; background:#16a34a; flex:none; }
-      .hv-spk.off .hv-dot { background:#dc2626; }
+      .hv-muted { font-size:12px; color:var(--sub); }
     `;
   }
 

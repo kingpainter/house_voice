@@ -11,6 +11,7 @@ Easier to act on, easier to start, and ready for other users.
 ### Changed
 - **English is the default language.** Entity names, the card and the new texts are in English. Danish comes from `translations/da.json`, and the Integrations tab follows the Home Assistant language.
 - **Panel text is in translations/da.json.** All panel text, tooltips and messages are in English in the source. The panel loads its text for the user's language from the `panel` section of `translations/en.json` or `translations/da.json`, through the new WebSocket command `house_voice/get_panel_strings`. Danish is shown when Home Assistant is set to Danish. The default condition label is now "Someone is home".
+- **Integrations tab redesigned.** One status line, a "Needs attention" box with the next step for each problem, integrations listed by status, and speakers grouped by room. Health details and times are translated.
 - **Entity names are translatable.** Status, Last spoken, Online, Test, and the diagnostic buttons and sensors use translation keys.
 
 ### Fixed
