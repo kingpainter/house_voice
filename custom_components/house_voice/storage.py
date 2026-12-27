@@ -84,7 +84,7 @@ class HouseVoiceConditions:
     Each condition maps an ID to a label, entity_id and expected state:
     {
         "nogen_hjemme": {
-            "label":     "Nogen er hjemme",
+            "label":     "Someone is home",
             "entity_id": "binary_sensor.nogen_hjemme",
             "state":     "on"
         }

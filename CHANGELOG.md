@@ -10,6 +10,7 @@ Easier to act on, easier to start, and ready for other users.
 
 ### Changed
 - **English is the default language.** Entity names, the card and the new texts are in English. Danish comes from `translations/da.json`, and the Integrations tab follows the Home Assistant language.
+- **Panel text is English with a Danish translation.** All panel text, tooltips and messages are in English. Danish is shown when Home Assistant is set to Danish. The default condition label is now "Someone is home".
 - **Entity names are translatable.** Status, Last spoken, Online, Test, and the diagnostic buttons and sensors use translation keys.
 
 ### Fixed

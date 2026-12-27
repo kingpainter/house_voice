@@ -9,49 +9,49 @@
 
 const HOUSE_VOICE_TOOLTIPS = {
   // Events Tab
-  eventId: "Unikt ID for dette event. Bruges når du kalder house_voice.say fra automationer. Kan ikke ændres efter oprettelse.",
-  message: "Teksten som skal læses op. Understøtter Jinja2-skabeloner: {{ entity.attribute }}",
-  conditions: "Betingelser der skal være opfyldt før eventet afspilles. Lad tomt for altid at afspille. Alle valgte betingelser skal være sande (AND-logik).",
-  priority: "Prioritetsniveau påvirker kørækkefølgen. 'Critical' spiller altid øjeblikkeligt.",
-  volume: "Afspilningsvolumen fra 5% til 100%. Standardværdien er 35%.",
-  speakers: "Vælg hvilke højtalere/grupper dette event skal afspille på. Mindst én speaker er påkrævet.",
+  eventId: "Unique ID for this event. Used when you call house_voice.say from automations. Cannot be changed after creation.",
+  message: "The text to read aloud. Supports Jinja2 templates: {{ entity.attribute }}",
+  conditions: "Conditions that must be met before the event plays. Leave empty to always play. All selected conditions must be true (AND logic).",
+  priority: "The priority level sets the playing order. 'Critical' always plays immediately.",
+  volume: "Playback volume from 5% to 100%. Default is 35%.",
+  speakers: "Choose which speakers/groups this event plays on. At least one speaker is required.",
   
   // Groups Tab
-  groupId: "Unikt ID for denne gruppe. Bruges som 'group:grupnavn' i events.",
-  groupName: "Brugervenlig navn for denne gruppe. Vises i panelet.",
-  groupSpeakers: "Vælg alle højtalere som skal være i denne gruppe.",
+  groupId: "Unique ID for this group. Used as 'group:groupname' in events.",
+  groupName: "Friendly name for this group. Shown in the panel.",
+  groupSpeakers: "Choose all speakers that should be in this group.",
   
   // Conditions Tab
-  conditionId: "Unikt ID for denne betingelse. Bruges i event-konfiguration.",
-  conditionLabel: "Brugervenlig navn som forklarer hvad betingelsen betyder.",
-  conditionEntity: "Home Assistant entity ID der skal overvåges (fx binary_sensor.nogen_hjemme).",
-  conditionState: "Den tilstand som entity skal have for at betingelsen er opfyldt (fx 'on', 'off', 'true').",
+  conditionId: "Unique ID for this condition. Used in event configuration.",
+  conditionLabel: "Friendly name that explains what the condition means.",
+  conditionEntity: "Home Assistant entity ID to monitor (e.g. binary_sensor.someone_home).",
+  conditionState: "The state the entity must have for the condition to be met (e.g. 'on', 'off', 'true').",
   
   // History Tab
-  searchHistory: "Søg i alle TTS-afspilninger efter event ID eller besked.",
-  filterStatus: "Vis kun afspilninger med denne status (afsluttet, fejlet, blokeret, etc).",
-  filterDate: "Vælg dato-interval for de afspilninger du vil se.",
-  exportExecution: "Download fuld detaljer om denne afspilning som JSON.",
+  searchHistory: "Search all TTS playbacks by event ID or message.",
+  filterStatus: "Show only playbacks with this status (completed, failed, blocked, etc.).",
+  filterDate: "Choose the date range for the playbacks you want to see.",
+  exportExecution: "Download full details about this playback as JSON.",
   
-  successRate: "Procentdel af afspilninger der lykkedes uden fejl eller blokering.",
-  avgDuration: "Gennemsnitlig varighed af afspilninger i denne periode.",
+  successRate: "Percentage of playbacks that succeeded without errors or blocking.",
+  avgDuration: "Average duration of playbacks in this period.",
   
   // Settings & Options
-  quietHoursStart: "Tidspunkt hvor stilletimerne begynder (fx 22:00 for 10 PM).",
-  quietHoursEnd: "Tidspunkt hvor stilletimerne slutter (fx 07:00 for 7 AM).",
-  quietHoursEnabled: "Slå stilletimerne til/fra. Under stilletimerne blokeres normale og info-events.",
+  quietHoursStart: "Time when quiet hours start (e.g. 22:00).",
+  quietHoursEnd: "Time when quiet hours end (e.g. 07:00).",
+  quietHoursEnabled: "Turn quiet hours on or off. During quiet hours, normal and info events are blocked.",
   
   // Main Buttons
-  testEvent: "Afspil dette event med nuværende indstillinger. Ignorer spam-filter og stilletimer.",
-  editEvent: "Rediger dette events indstillinger.",
-  deleteEvent: "Slet dette event permanent. Kan ikke fortrydes.",
-  refreshData: "Genindlæs alle data fra serveren.",
-  reloadPanel: "Fuld genindlæsning af panelet. Nyttig hvis noget virker uordentligt.",
-  addEvent: "Opret et nyt event der kan bruges i automationer.",
-  addGroup: "Opret en ny gruppe af højtalere.",
-  addCondition: "Opret en ny betingelse der kan bruges i events.",
-  saveForm: "Gem ændringer og luk formularen.",
-  cancelForm: "Luk formularen uden at gemme ændringer.",
+  testEvent: "Play this event with the current settings. Ignores the spam filter and quiet hours.",
+  editEvent: "Edit this event's settings.",
+  deleteEvent: "Delete this event permanently. Cannot be undone.",
+  refreshData: "Reload all data from the server.",
+  reloadPanel: "Full reload of the panel. Useful if something is not working properly.",
+  addEvent: "Create a new event that can be used in automations.",
+  addGroup: "Create a new group of speakers.",
+  addCondition: "Create a new condition that can be used in events.",
+  saveForm: "Save changes and close the form.",
+  cancelForm: "Close the form without saving changes.",
 };
 
 /**
@@ -62,20 +62,20 @@ function applyHouseVoiceTooltips(rootElement) {
 
   // Event form tooltips
   addTooltipToLabel(rootElement, "Event ID", HOUSE_VOICE_TOOLTIPS.eventId);
-  addTooltipToLabel(rootElement, "Besked", HOUSE_VOICE_TOOLTIPS.message);
-  addTooltipToLabel(rootElement, "Betingelser", HOUSE_VOICE_TOOLTIPS.conditions);
-  addTooltipToLabel(rootElement, "Prioritet", HOUSE_VOICE_TOOLTIPS.priority);
-  addTooltipToLabel(rootElement, "Volumen", HOUSE_VOICE_TOOLTIPS.volume);
-  addTooltipToLabel(rootElement, "Højttalere / Grupper", HOUSE_VOICE_TOOLTIPS.speakers);
+  addTooltipToLabel(rootElement, "Message", HOUSE_VOICE_TOOLTIPS.message);
+  addTooltipToLabel(rootElement, "Conditions", HOUSE_VOICE_TOOLTIPS.conditions);
+  addTooltipToLabel(rootElement, "Priority", HOUSE_VOICE_TOOLTIPS.priority);
+  addTooltipToLabel(rootElement, "Volume", HOUSE_VOICE_TOOLTIPS.volume);
+  addTooltipToLabel(rootElement, "Speakers / Groups", HOUSE_VOICE_TOOLTIPS.speakers);
 
   // Group form tooltips
-  addTooltipToLabel(rootElement, "Gruppe ID", HOUSE_VOICE_TOOLTIPS.groupId);
-  addTooltipToLabel(rootElement, "Navn", HOUSE_VOICE_TOOLTIPS.groupName);
+  addTooltipToLabel(rootElement, "Group ID", HOUSE_VOICE_TOOLTIPS.groupId);
+  addTooltipToLabel(rootElement, "Name", HOUSE_VOICE_TOOLTIPS.groupName);
 
   // Condition form tooltips
-  addTooltipToLabel(rootElement, "Betingelse ID", HOUSE_VOICE_TOOLTIPS.conditionId);
+  addTooltipToLabel(rootElement, "Condition ID", HOUSE_VOICE_TOOLTIPS.conditionId);
   addTooltipToLabel(rootElement, "Entity ID", HOUSE_VOICE_TOOLTIPS.conditionEntity);
-  addTooltipToLabel(rootElement, "Forventet tilstand", HOUSE_VOICE_TOOLTIPS.conditionState);
+  addTooltipToLabel(rootElement, "Expected state", HOUSE_VOICE_TOOLTIPS.conditionState);
 
   // History filter tooltips
   const searchInput = rootElement.querySelector('.search-input');
