@@ -1,4 +1,4 @@
-# VERSION = "4.14.0"
+# VERSION = "4.15.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker
@@ -24,7 +24,7 @@ from .diagnostics_store import self_test_record
 from .health import format_report
 from .push import RESULT_DRY_RUN, RESULT_REJECTED
 from .registry import list_rows
-from .sensor import diagnostics_device_info, speaker_device_info, speaker_rows
+from .sensor import diagnostics_device_info, speaker_rows, speakers_device_info
 from .terms import interval_seconds
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ async def async_setup_entry(
         HouseVoiceClearErrorButton(entry),
         HouseVoiceSelfTestButton(hass, entry),
         *[
-            HouseVoiceSpeakerPhraseButton(hass, entry, row["entity_id"], row["name"], row["area"])
+            HouseVoiceSpeakerPhraseButton(hass, entry, row["entity_id"], row["name"])
             for row in speaker_rows(hass, list(entry.options.get(CONF_SPEAKERS) or []))
         ],
     ])
@@ -232,14 +232,12 @@ class HouseVoiceSpeakerPhraseButton(_DiagnosticButton):
     # A control on the speaker's own device, not a diagnostic
     _attr_entity_category = None
 
-    def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str, area: str | None = None
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str) -> None:
         super().__init__(entry)
         self._hass = hass
         self._entity_id = entity_id
         self._speaker_name = name
-        self._attr_device_info = speaker_device_info(entry, entity_id, name, area)
+        self._attr_device_info = speakers_device_info(entry)
         self._attr_name = "Test"
         self._attr_unique_id = f"house_voice_test_{entity_id}"
 

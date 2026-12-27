@@ -1,4 +1,4 @@
-# VERSION = "4.14.0"
+# VERSION = "4.15.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -108,14 +108,13 @@ def integration_device_info(entry: ConfigEntry, domain: str, name: str) -> dr.De
     )
 
 
-def speaker_device_info(entry: ConfigEntry, entity_id: str, name: str, area: str | None) -> dr.DeviceInfo:
-    """One device per speaker on the list, so its online sensor and test button sit together."""
+def speakers_device_info(entry: ConfigEntry) -> dr.DeviceInfo:
+    """One device for all speakers on the list, so they sit under one menu item. Linked to House Voice."""
     return dr.DeviceInfo(
-        identifiers={(DOMAIN, f"{entry.entry_id}_speaker_{entity_id}")},
-        name=name,
-        model="Speaker",
+        identifiers={(DOMAIN, f"{entry.entry_id}_speakers")},
+        name="House Voice Speakers",
+        model="Speakers",
         via_device=(DOMAIN, entry.entry_id),
-        suggested_area=area,
     )
 
 

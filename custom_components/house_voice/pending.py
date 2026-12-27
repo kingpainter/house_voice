@@ -1,4 +1,4 @@
-# VERSION = "4.14.0"
+# VERSION = "4.15.0"
 # File: pending.py
 # Description: Repeats that are waiting for acknowledgement, kept in Home Assistant storage, so a
 #              restart does not stop an alarm nobody has acknowledged yet. snapshot() and

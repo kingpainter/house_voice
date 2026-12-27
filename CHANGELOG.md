@@ -1,3 +1,12 @@
+## [4.15.0] - 2026-12-27
+
+Speakers are one menu item again. The per-speaker devices from 4.13 were too many on the integration page.
+
+### Changed
+- **One Speakers device** "House Voice Speakers", linked to House Voice. It holds every speaker's Online sensor and Test button.
+- **Empty speaker devices are removed** at setup. Their entities move to the Speakers device first, so nothing is lost. Entity IDs and unique IDs do not change.
+- Speakers no longer get a suggested area on a device. The panel's Integrations tab still groups speakers by area.
+
 ## [4.14.0] - 2026-12-27
 
 Cleaner device pages. Names and categories now match the device they sit on, and speaker names no longer fall back to entity IDs.

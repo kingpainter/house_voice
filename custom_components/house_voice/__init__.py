@@ -1,4 +1,4 @@
-# VERSION = "4.14.0"
+# VERSION = "4.15.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -15,6 +15,8 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -70,6 +72,20 @@ from .diagnostics_store import HouseVoiceDiagnostics  # noqa: E402
 from .speaker_quiet import HouseVoiceSpeakerQuiet  # noqa: E402
 from .sensor import set_integration_device_enabled  # noqa: E402
 
+def _remove_empty_speaker_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Speakers used to have one device each. Remove those left without entities after the
+    entities moved to the shared speakers device."""
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_speaker_"
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        if not any(domain == DOMAIN and str(value).startswith(prefix) for domain, value in device.identifiers):
+            continue
+        if er.async_entries_for_device(entity_registry, device.id, include_disabled_entities=True):
+            continue
+        device_registry.async_remove_device(device.id)
+
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 
@@ -100,7 +116,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.14.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.15.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -237,6 +253,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(async_track_state_change_event(hass, watched, _on_watched_change))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _remove_empty_speaker_devices(hass, entry)
 
     # ── Register HA services ───────────────────────────────────────────────
 

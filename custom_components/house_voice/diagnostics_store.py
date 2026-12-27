@@ -1,4 +1,4 @@
-# VERSION = "4.14.0"
+# VERSION = "4.15.0"
 # File: diagnostics_store.py
 # Description: Keeps the diagnostics across a restart: the recent errors, and the result of the last
 #              self test. The pure helpers are unit tested. Home Assistant is imported only inside
