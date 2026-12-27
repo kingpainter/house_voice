@@ -39,6 +39,8 @@ PANEL_FILENAME = "house-voice-panel.js"
 PANEL_URL      = f"/api/{DOMAIN}-panel"
 CARD_FILENAME  = "house-voice-card.js"
 CARD_URL       = f"/api/{DOMAIN}-card"
+BRAND_ICON_FILENAME = "brand/icon@2x.png"
+BRAND_ICON_URL  = f"/api/{DOMAIN}-brand/icon@2x.png"
 
 # Custom components folder name
 CUSTOM_COMPONENTS = "custom_components"

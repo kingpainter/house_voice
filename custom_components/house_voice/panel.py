@@ -17,6 +17,8 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CARD_FILENAME,
+    BRAND_ICON_FILENAME,
+    BRAND_ICON_URL,
     CARD_URL,
     CUSTOM_COMPONENTS,
     DOMAIN,
@@ -51,6 +53,7 @@ async def async_register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     frontend_dir = os.path.join(root_dir, PANEL_FOLDER)
     panel_file   = os.path.join(frontend_dir, PANEL_FILENAME)
     card_file    = os.path.join(frontend_dir, CARD_FILENAME)
+    brand_file   = os.path.join(root_dir, BRAND_ICON_FILENAME)
 
     # Cache busting based on file modification time
     try:
@@ -69,10 +72,12 @@ async def async_register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 await hass.http.async_register_static_paths([
                     StaticPathConfig(PANEL_URL, panel_file, cache_headers=False),
                     StaticPathConfig(CARD_URL, card_file, cache_headers=False),
+                    StaticPathConfig(BRAND_ICON_URL, brand_file, cache_headers=False),
                 ])
             else:
                 hass.http.register_static_path(PANEL_URL, panel_file, cache_headers=False)
                 hass.http.register_static_path(CARD_URL, card_file, cache_headers=False)
+                hass.http.register_static_path(BRAND_ICON_URL, brand_file, cache_headers=False)
             hass.data[_SESSION_KEY_STATIC] = True
             try:
                 frontend.add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
