@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: health.py
 # Description: Health checks for House Voice Manager. Pure helpers with no Home Assistant imports,
 #              so they can be unit tested: speaker offline tracking, the queue and TTS checks, the
@@ -149,6 +149,36 @@ def health_checks(
     return checks
 
 
+def action_for(name: str, level: str, detail: str) -> str | None:
+    """What the user can do about a check that is not ok. None when it is ok.
+
+    Each answer names one concrete step, so a warning leads to a fix and not only to a word.
+    """
+    if level == "ok":
+        return None
+    if name == "Integrations":
+        if level == "fail":
+            return "Check that the disconnected integration is running and can reach House Voice."
+        return "Restart the waiting integration, or wait for its first hello."
+    if name == "Speakers":
+        if detail.startswith("no speakers"):
+            return "Choose speakers in the House Voice settings."
+        if detail.startswith("none online"):
+            return "Check that the speakers are powered on and reachable from Home Assistant."
+        return "Check the offline speakers. Announcements go to the online ones."
+    if name == "Text to speech":
+        return "Check the text-to-speech integration and the entity set in the House Voice settings."
+    if name == "Queue":
+        if detail == QUEUE_REASONS.get("worker_dead"):
+            return "Reload House Voice to restart the queue worker."
+        if detail == QUEUE_REASONS.get("stalled"):
+            return "Check the speaker that is playing. If it is stuck, restart its media player."
+        return "Send fewer announcements at once, and check that the speakers are playing."
+    if name == "Repeats":
+        return "Acknowledge the waiting announcements, or lower their maximum count."
+    return None
+
+
 def overall_status(checks: list[tuple[str, str, str]]) -> str:
     """ok when every check is ok, warn when one has a warning, fail when one has failed."""
     levels = {level for _, level, _ in checks}
@@ -171,7 +201,12 @@ def format_report(checks: list[tuple[str, str, str]]) -> str:
         summary = f"{fails} failed, {warns} with warnings."
     else:
         summary = "All checks passed."
-    lines = [f"[{labels.get(level, level.upper())}] {name}: {detail}" for name, level, detail in checks]
+    lines: list[str] = []
+    for name, level, detail in checks:
+        lines.append(f"[{labels.get(level, level.upper())}] {name}: {detail}")
+        action = action_for(name, level, detail)
+        if action:
+            lines.append(f"    Action: {action}")
     return "\n".join([summary, *lines])
 
 

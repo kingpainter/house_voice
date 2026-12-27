@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: binary_sensor.py
 # Description: Binary sensors for House Voice Manager. The dry run sensor is on while the dry run
 #              mode option is on. One speaker sensor per speaker on the list reads the coordinator's
@@ -60,7 +60,7 @@ class HouseVoiceSpeakerOnlineSensor(CoordinatorEntity, BinarySensorEntity):
         super().__init__(coordinator)
         self._speaker = speaker
         self._attr_has_entity_name = True
-        self._attr_name = "Online"
+        self._attr_translation_key = "online"
         self._attr_unique_id = f"house_voice_speaker_{speaker}_online"
         self._attr_device_info = speakers_device_info(entry)
 

@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: test_pending_health.py
 # Description: Unit tests for pending.py (saved repeats) and the queue, TTS and self test helpers in
 #              health.py. Loaded by file path, so they run without Home Assistant installed.
@@ -153,14 +153,15 @@ def test_report_counts_failures_and_warnings():
         ("Queue", "warn", "backlog"),
         ("Text to speech", "ok", "tts.cloud"),
     ]
-    lines = health.format_report(checks).splitlines()
+    # Action lines are indented; the status lines are what this test checks
+    lines = [line for line in health.format_report(checks).splitlines() if not line.startswith(" ")]
     assert lines[0] == "1 failed, 1 with warnings."
     assert lines[1] == "[FAIL] Integrations: disconnected: Heat"
     assert lines[2] == "[WARN] Queue: backlog"
     assert lines[3] == "[OK] Text to speech: tts.cloud"
 
 
-# ── health.py: speaker offline tracking (regression for v4.16.0) ──────────────
+# ── health.py: speaker offline tracking (regression for v4.17.0) ──────────────
 
 
 def test_track_speakers_reports_after_an_hour():

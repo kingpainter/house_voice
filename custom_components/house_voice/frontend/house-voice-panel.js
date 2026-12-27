@@ -1,5 +1,5 @@
 // File: house-voice-panel.js
-// Version: 4.16.0
+// Version: 4.17.0
 // Description: House Voice Manager sidebar panel.
 //              Tabs: Events | Groups | History
 //              Design: Indeklima Designer – teal #14b8a6 / emerald #34d399
@@ -121,11 +121,62 @@ function addTooltipToClass(root, className, tooltip) {
 }
 
 
+// Integrations tab strings. English is the default; Danish is used when Home Assistant is set to Danish.
+// Action and hint texts come from Python in English; the Danish versions are keyed by those English sentences.
+const HV_INT = {
+  en: {
+    attention: "Needs attention ({n})", allOk: "Everything is running as expected.",
+    noContact: "no contact {ago}. Check that the integration is running.",
+    offline: "is offline", offlineIn: "in {area}",
+    connected: "Connected", waiting: "Waiting", disconnected: "Disconnected",
+    speakersOnline: "speakers online", health: "Health", interval: "Integrations (interval {s} s)",
+    byRoom: "Speakers by room", noRoom: "No room", online: "Online", offlineBadge: "Offline",
+    lastSeen: "Last seen {ago}", lastSpoke: "Last spoke {ago}", neverSpoke: "Has not spoken yet",
+    noMessages: "No messages yet", noIntegrations: "No integration has said hello yet.",
+    noSpeakers: "No speakers chosen. Choose them in the House Voice settings.",
+    nextSteps: "Next steps", spoken: "Spoken", dryRun: "Dry run", quiet: "Quiet hours",
+    nobody: "Nobody home", rejected: "Rejected", ok: "OK", warn: "Warning", fail: "Error",
+  },
+  da: {
+    attention: "Kræver opmærksomhed ({n})", allOk: "Alt kører som forventet.",
+    noContact: "ingen kontakt {ago}. Tjek at integrationen kører.",
+    offline: "er offline", offlineIn: "i {area}",
+    connected: "Forbundet", waiting: "Venter", disconnected: "Afbrudt",
+    speakersOnline: "højtalere online", health: "Helbred", interval: "Integrationer (interval {s} s)",
+    byRoom: "Højtalere efter rum", noRoom: "Intet rum", online: "Online", offlineBadge: "Offline",
+    lastSeen: "Sidst set {ago}", lastSpoke: "Sidst talt {ago}", neverSpoke: "Har ikke talt endnu",
+    noMessages: "Ingen beskeder endnu", noIntegrations: "Ingen integrationer har sagt hej endnu.",
+    noSpeakers: "Ingen højtalere valgt. Vælg dem i House Voice-indstillingerne.",
+    nextSteps: "Næste skridt", spoken: "Talt", dryRun: "Tør kørsel", quiet: "Stille tid",
+    nobody: "Ingen hjemme", rejected: "Afvist", ok: "OK", warn: "Advarsel", fail: "Fejl",
+  },
+};
+
+const HV_ACTION_DA = {
+  "Check that the disconnected integration is running and can reach House Voice.": "Tjek at den afbrudte integration kører og kan nå House Voice.",
+  "Restart the waiting integration, or wait for its first hello.": "Genstart den ventende integration, eller vent på dens første hej.",
+  "Choose speakers in the House Voice settings.": "Vælg højtalere i House Voice-indstillingerne.",
+  "Check that the speakers are powered on and reachable from Home Assistant.": "Tjek at højtalerne er tændt og kan nås fra Home Assistant.",
+  "Check the offline speakers. Announcements go to the online ones.": "Tjek de offline højttalere. Meddelelser går til de online.",
+  "Check the text-to-speech integration and the entity set in the House Voice settings.": "Tjek tekst-til-tale-integrationen og entiteten i House Voice-indstillingerne.",
+  "Reload House Voice to restart the queue worker.": "Genindlæs House Voice for at genstarte køens arbejder.",
+  "Check the speaker that is playing. If it is stuck, restart its media player.": "Tjek den højttaler, der spiller. Hvis den hænger, så genstart dens medieafspiller.",
+  "Send fewer announcements at once, and check that the speakers are playing.": "Send færre meddelelser ad gangen, og tjek at højttalerne spiller.",
+  "Acknowledge the waiting announcements, or lower their maximum count.": "Kvittér de ventende meddelelser, eller sæt det maksimale antal lavere.",
+};
+
+const HV_HINT_DA = {
+  "Choose the speakers House Voice may use in the settings.": "Vælg de højtalere House Voice må bruge i indstillingerne.",
+  "No integration has said hello yet. Add House Voice to one of your integrations.": "Ingen integration har sagt hej endnu. Tilføj House Voice til en af dine integrationer.",
+  "Create your first announcement, for example a doorbell message.": "Opret din første meddelelse, fx en dørklokkebesked.",
+  "Add a person to presence, so House Voice knows when someone is home.": "Tilføj en person til tilstedeværelse, så House Voice ved, hvornår nogen er hjemme.",
+};
+
 class HouseVoicePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._version       = "4.16.0";
+    this._version       = "4.17.0";
     this._hass          = null;
     this._events        = {};
     this._groups        = {};
@@ -359,6 +410,7 @@ class HouseVoicePanel extends HTMLElement {
       const res = await this._hass.callWS({ type: "house_voice/get_integrations" });
       this._integrations = res.integrations || [];
       this._health = res.health || null;
+      this._hints = res.setup_hints || [];
       this._speakers     = res.speakers || [];
       this._interval     = res.interval_seconds || 600;
       this._integrationsAt = Date.now();
@@ -843,8 +895,28 @@ class HouseVoicePanel extends HTMLElement {
     return `for ${Math.round(hrs / 24)} dage siden`;
   }
 
+  _lang() { return String(this._hass?.language || "en").startsWith("da") ? "da" : "en"; }
+
+  _t(key, vars = {}) {
+    let text = (HV_INT[this._lang()] || HV_INT.en)[key] ?? HV_INT.en[key] ?? key;
+    Object.entries(vars).forEach(([k, v]) => { text = text.replace(`{${k}}`, v); });
+    return text;
+  }
+
+  _actionText(action) {
+    return this._lang() === "da" ? (HV_ACTION_DA[action] || action) : action;
+  }
+
+  _hintText(hint) {
+    if (this._lang() !== "da") return hint;
+    const m = hint.match(/^Give (.+) an area, so announcements can be sent by room\.$/);
+    if (m) return `Giv ${m[1]} et rum, så meddelelser kan sendes pr. rum.`;
+    return HV_HINT_DA[hint] || hint;
+  }
+
   _integrationsHTML() {
     const esc = (s) => this._esc(s);
+    const t = (k, v) => this._t(k, v);
     const integrations = this._integrations || [];
     const speakers = this._speakers || [];
     const health = this._health;
@@ -854,35 +926,41 @@ class HouseVoicePanel extends HTMLElement {
     const down = integrations.filter(i => i.status === "disconnected");
     const offline = speakers.filter(s => !s.online);
     const onlineCount = speakers.length - offline.length;
-    const healthLabel = { ok: "OK", warn: "Advarsel", fail: "Fejl" };
+    const healthLabel = { ok: t("ok"), warn: t("warn"), fail: t("fail") };
 
-    // What needs attention, first. Integrations and speakers, then the checks that are not about them.
+    // What needs attention, first: integrations, speakers, then the checks, each with its next step.
     const attention = [];
-    down.forEach(i => attention.push(`<li><b>${esc(i.name)}</b>: ingen kontakt ${this._ago(i.last_seen)}. Tjek at integrationen kører.</li>`));
-    offline.forEach(s => attention.push(`<li><b>${esc(s.name)}</b> er offline${s.area ? " i " + esc(s.area) : ""}.</li>`));
+    down.forEach(i => attention.push(`<li><b>${esc(i.name)}</b>: ${t("noContact", { ago: this._ago(i.last_seen) })}</li>`));
+    offline.forEach(s => attention.push(`<li><b>${esc(s.name)}</b> ${t("offline")}${s.area ? " " + t("offlineIn", { area: esc(s.area) }) : ""}.</li>`));
     ((health && health.checks) || [])
-      .filter(c => c.level !== "ok" && ["Text to speech", "Queue", "Repeats"].includes(c.name))
-      .forEach(c => attention.push(`<li><b>${esc(c.name)}</b>: ${esc(c.detail)}</li>`));
+      .filter(c => c.level !== "ok" && ["Text to speech", "Queue", "Repeats", "Speakers"].includes(c.name))
+      .forEach(c => attention.push(
+        `<li><b>${esc(c.name)}</b>: ${esc(c.detail)}${c.action ? `<br><span class="hv-muted">${esc(this._actionText(c.action))}</span>` : ""}</li>`));
 
     const attentionHTML = attention.length
-      ? `<div class="hv-attn"><b>Kræver opmærksomhed (${attention.length})</b><ul>${attention.join("")}</ul></div>`
-      : `<div class="hv-attn ok">Alt kører som forventet.</div>`;
+      ? `<div class="hv-attn"><b>${t("attention", { n: attention.length })}</b><ul>${attention.join("")}</ul></div>`
+      : `<div class="hv-attn ok">${t("allOk")}</div>`;
+
+    const hints = this._hints || [];
+    const hintsHTML = hints.length
+      ? `<div class="hv-attn ok"><b>${t("nextSteps")}</b><ul>${hints.map(h => `<li>${esc(this._hintText(h))}</li>`).join("")}</ul></div>`
+      : "";
 
     const summary = `
       <div class="hv-summary">
-        <div class="hv-stat"><b>${connected.length}</b> forbundet</div>
-        <div class="hv-stat"><b>${waiting.length}</b> venter</div>
-        <div class="hv-stat ${down.length ? "bad" : ""}"><b>${down.length}</b> afbrudt</div>
-        <div class="hv-stat ${offline.length ? "warn" : ""}"><b>${onlineCount}/${speakers.length}</b> højtalere online</div>
-        ${health ? `<div class="hv-health ${esc(health.status)}">Helbred: ${healthLabel[health.status] || esc(health.status)}</div>` : ""}
+        <div class="hv-stat"><b>${connected.length}</b> ${t("connected").toLowerCase()}</div>
+        <div class="hv-stat"><b>${waiting.length}</b> ${t("waiting").toLowerCase()}</div>
+        <div class="hv-stat ${down.length ? "bad" : ""}"><b>${down.length}</b> ${t("disconnected").toLowerCase()}</div>
+        <div class="hv-stat ${offline.length ? "warn" : ""}"><b>${onlineCount}/${speakers.length}</b> ${t("speakersOnline")}</div>
+        ${health ? `<div class="hv-health ${esc(health.status)}">${t("health")}: ${healthLabel[health.status] || esc(health.status)}</div>` : ""}
       </div>`;
 
     const counts = [
-      ["spoken", "Talt"],
-      ["dry_run", "Tør kørsel"],
-      ["dropped_quiet_hours", "Stille tid"],
-      ["dropped_nobody_home", "Ingen hjemme"],
-      ["rejected", "Afvist"],
+      ["spoken", t("spoken")],
+      ["dry_run", t("dryRun")],
+      ["dropped_quiet_hours", t("quiet")],
+      ["dropped_nobody_home", t("nobody")],
+      ["rejected", t("rejected")],
     ];
 
     const card = (i) => {
@@ -892,16 +970,16 @@ class HouseVoicePanel extends HTMLElement {
         .map(([key, label]) => `<span class="hv-chip ${key === "rejected" ? "bad" : ""}">${label} ${c[key]}</span>`)
         .join("");
       const spoken = i.sends_briefings
-        ? `Sidst talt ${this._ago(i.last_spoken)}`
-        : "Har ikke talt endnu";
+        ? t("lastSpoke", { ago: this._ago(i.last_spoken) })
+        : t("neverSpoke");
       return `
         <div class="hv-int">
           <div class="hv-int-top">
             <span class="hv-int-name">${esc(i.name)}</span>
             <span class="hv-muted">v${esc(i.version)}</span>
           </div>
-          <div class="hv-int-meta">${esc(i.domain)} · Sidst set ${this._ago(i.last_seen)} · ${spoken}</div>
-          <div class="hv-chips">${chips || '<span class="hv-muted">Ingen beskeder endnu</span>'}</div>
+          <div class="hv-int-meta">${esc(i.domain)} · ${t("lastSeen", { ago: this._ago(i.last_seen) })} · ${spoken}</div>
+          <div class="hv-chips">${chips || `<span class="hv-muted">${t("noMessages")}</span>`}</div>
         </div>`;
     };
 
@@ -910,17 +988,17 @@ class HouseVoicePanel extends HTMLElement {
       : "";
 
     const integrationsHTML = integrations.length
-      ? group("Afbrudt", down, true) + group("Venter", waiting, true) + group("Forbundet", connected, false)
-      : `<div class="empty">Ingen integrationer har sagt hej endnu.</div>`;
+      ? group(t("disconnected"), down, true) + group(t("waiting"), waiting, true) + group(t("connected"), connected, false)
+      : `<div class="empty">${t("noIntegrations")}</div>`;
 
     // Speakers grouped by area, with the area's online count. Speakers without an area go last.
     const areas = {};
     speakers.forEach(s => {
-      const key = s.area || "Intet rum";
+      const key = s.area || t("noRoom");
       if (!areas[key]) areas[key] = [];
       areas[key].push(s);
     });
-    const areaNames = Object.keys(areas).sort((a, b) => (a === "Intet rum") - (b === "Intet rum") || a.localeCompare(b, "da"));
+    const areaNames = Object.keys(areas).sort((a, b) => (a === t("noRoom")) - (b === t("noRoom")) || a.localeCompare(b, this._lang()));
 
     const speakerRow = (s) => {
       const q = s.quiet;
@@ -932,7 +1010,7 @@ class HouseVoicePanel extends HTMLElement {
           <span class="hv-name">${esc(s.name)}</span>
           <span class="hv-id">${esc(s.entity_id)}</span>
           ${quietBadge}
-          <span class="badge" style="${s.online ? "background:rgba(34,197,94,0.12);color:#16a34a" : "background:rgba(239,68,68,0.12);color:#dc2626"}">${s.online ? "Online" : "Offline"}</span>
+          <span class="badge" style="${s.online ? "background:rgba(34,197,94,0.12);color:#16a34a" : "background:rgba(239,68,68,0.12);color:#dc2626"}">${s.online ? t("online") : t("offlineBadge")}</span>
         </div>`;
     };
 
@@ -940,17 +1018,18 @@ class HouseVoicePanel extends HTMLElement {
       ? areaNames.map(area => {
           const list = areas[area];
           const online = list.filter(s => s.online).length;
-          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${online}/${list.length} online</span></div>${list.map(speakerRow).join("")}`;
+          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${online}/${list.length} ${t("online").toLowerCase()}</span></div>${list.map(speakerRow).join("")}`;
         }).join("")
-      : `<div class="empty">Ingen højtalere valgt. Vælg dem i House Voice-indstillingerne.</div>`;
+      : `<div class="empty">${t("noSpeakers")}</div>`;
 
     return `
       <div class="integrations-tab">
         ${summary}
         ${attentionHTML}
-        <h3>Integrationer (interval ${this._interval} s)</h3>
+        ${hintsHTML}
+        <h3>${t("interval", { s: this._interval })}</h3>
         ${integrationsHTML}
-        <h3>Højtalere efter rum</h3>
+        <h3>${t("byRoom")}</h3>
         ${speakersHTML}
       </div>`;
   }

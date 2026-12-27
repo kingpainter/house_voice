@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: panel.py
 # Description: Registers the House Voice Manager sidebar panel as a static
 #              HTTP path and custom web component in Home Assistant.

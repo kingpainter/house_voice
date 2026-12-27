@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: websocket.py
 # Description: WebSocket API for the House Voice Manager panel.
 #              Commands: get_events, get_media_players, save_event, delete_event,
@@ -154,6 +154,8 @@ def ws_get_integrations(
         "interval_seconds": interval,
         # Overall health and its checks, from the coordinator (health.py)
         "health": (coordinator_data or {}).get("health"),
+        # Next steps for the setup, from setup_hints.py
+        "setup_hints": (coordinator_data or {}).get("setup_hints", []),
     })
 
 

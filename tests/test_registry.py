@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: test_registry.py
 # Description: Unit tests for the integration registry (registry.py). Loads the module by
 #              file path so the tests run without Home Assistant installed.

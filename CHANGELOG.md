@@ -1,3 +1,20 @@
+## [4.17.0] - 2026-12-27
+
+Easier to act on, easier to start, and ready for other users.
+
+### Added
+- **A next step for every health problem.** Each check that is not OK names one concrete action, for example "Choose speakers in the House Voice settings." The action appears in the health sensor, in the health report, and in the Integrations tab.
+- **Setup suggestions.** Up to five next steps are shown until the setup is complete: choose speakers, give speakers a room, connect the first integration, create the first announcement, and add a person to presence.
+- **Speakers that are busy are skipped for info messages.** An info announcement goes only to speakers that are idle. A speaker that is already playing, or has no known state, is skipped and logged as `skipped_busy`. Briefing pushes are not affected.
+- **Lovelace card with status.** The card shows the state and health sensors and the last message, and works in English or Danish.
+
+### Changed
+- **English is the default language.** Entity names, the card and the new texts are in English. Danish comes from `translations/da.json`, and the Integrations tab follows the Home Assistant language.
+- **Entity names are translatable.** Status, Last spoken, Online, Test, and the diagnostic buttons and sensors use translation keys.
+
+### Fixed
+- Test expectations updated for the current code: the dry-run log includes its items, setup registers 11 services, and the setup tests patch the storage classes.
+
 ## [4.16.0] - 2026-12-27
 
 Lighter on the system. House Voice no longer polls every minute. It reads its state when something changes, and wakes only at planned times.

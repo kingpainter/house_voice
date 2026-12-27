@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: voice_engine.py
 # Description: TTS logic and priority handling for House Voice Manager.
 #              Includes: spam filter, quiet hours (configurable), Jinja2 templates,
@@ -69,6 +69,7 @@ from .push import (
 )
 from .pending import restorable, snapshot
 from .speaker_quiet import split_quiet
+from .speaker_state import skip_busy
 from .ultra_tts import UltraTTS
 
 from .const import (
@@ -273,6 +274,10 @@ class VoiceEngine:
         resolved_speakers, muted = self._split_speaker_quiet(resolved_speakers, priority)
         if muted:
             self._log_history(event_id, message, "blocked_speaker_quiet")
+        resolved_speakers, busy = self._split_busy(resolved_speakers, priority)
+        if busy:
+            _LOGGER.info("House Voice: '%s' skipped %d speaker(s) that are playing", event_id, len(busy))
+            self._log_history(event_id, message, "skipped_busy")
         if not resolved_speakers:
             return
 
@@ -376,6 +381,10 @@ class VoiceEngine:
         resolved_speakers, muted = self._split_speaker_quiet(resolved_speakers, priority)
         if muted:
             self._log_history("say_text", message, "blocked_speaker_quiet")
+        resolved_speakers, busy = self._split_busy(resolved_speakers, priority)
+        if busy:
+            _LOGGER.info("House Voice: say_text skipped %d speaker(s) that are playing", len(busy))
+            self._log_history("say_text", message, "skipped_busy")
         if not resolved_speakers:
             return
 
@@ -467,6 +476,17 @@ class VoiceEngine:
         )
         self._log_history(history_id, message, "spoken", items=clean["items"])
         return {"result": RESULT_SPOKEN, "source": source}
+
+    def _split_busy(self, speakers: list[str], priority: str) -> tuple[list[str], list[str]]:
+        """Info announcements skip speakers that are already playing, so music is not talked over.
+        Normal and critical announcements are never skipped for this."""
+        if priority != "info":
+            return speakers, []
+        states: dict[str, str | None] = {}
+        for speaker in speakers:
+            state = self.hass.states.get(speaker)
+            states[speaker] = state.state if state is not None else None
+        return skip_busy(speakers, states)
 
     def _split_speaker_quiet(self, speakers: list[str], priority: str) -> tuple[list[str], list[str]]:
         """Speakers allowed now, and those muted by their own quiet hours. Critical is never muted."""

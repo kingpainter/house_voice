@@ -204,5 +204,46 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "last_spoken": {
+        "name": "Sidst talt"
+      },
+      "last_self_test": {
+        "name": "Sidste selvtest"
+      },
+      "last_error": {
+        "name": "Sidste fejl"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "button": {
+      "check_connections": {
+        "name": "Tjek forbindelser"
+      },
+      "test_packet_dry_run": {
+        "name": "Test pakke, tør kørsel"
+      },
+      "test_speaker": {
+        "name": "Test højttaler"
+      },
+      "clear_last_error": {
+        "name": "Ryd sidste fejl"
+      },
+      "self_test": {
+        "name": "Selvtest"
+      },
+      "test": {
+        "name": "Test"
+      }
+    }
   }
 }

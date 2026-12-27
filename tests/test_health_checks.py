@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: test_health_checks.py
 # Description: Unit tests for the shared health checks in health.py: the checks the health sensor
 #              and the self test both show, the overall status, and whether a state change is worth
@@ -16,6 +16,41 @@ COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "house_v
 spec = importlib.util.spec_from_file_location("_hv_health", COMPONENT / "health.py")
 health = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(health)
+
+
+def test_action_is_none_when_ok():
+    assert health.action_for("Speakers", "ok", "2 online") is None
+
+
+def test_every_warning_or_failure_has_an_action():
+    checks = [
+        ("Integrations", "fail", "disconnected: Heat"),
+        ("Integrations", "warn", "1 waiting for contact"),
+        ("Speakers", "fail", "none online"),
+        ("Speakers", "fail", "no speakers selected"),
+        ("Speakers", "warn", "offline: Kitchen"),
+        ("Text to speech", "fail", health.TTS_REASONS["entity_missing"]),
+        ("Queue", "fail", health.QUEUE_REASONS["stalled"]),
+        ("Queue", "fail", health.QUEUE_REASONS["worker_dead"]),
+        ("Queue", "warn", health.QUEUE_REASONS["backlog"]),
+        ("Repeats", "warn", "2 waiting for acknowledgement"),
+    ]
+    for name, level, detail in checks:
+        action = health.action_for(name, level, detail)
+        assert action, (name, level, detail)
+        assert action.endswith(".")
+
+
+def test_report_shows_the_action_under_a_failed_check():
+    report = health.format_report([("Speakers", "fail", "none online")])
+    lines = report.splitlines()
+    assert lines[1].startswith("[FAIL] Speakers: none online")
+    assert lines[2].strip().startswith("Action: Check that the speakers")
+
+
+def test_report_has_no_action_line_when_all_ok():
+    report = health.format_report([("Queue", "ok", "0 waiting")])
+    assert "Action:" not in report
 
 
 def _ok_queue() -> dict:

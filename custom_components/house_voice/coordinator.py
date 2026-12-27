@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: coordinator.py
 # Description: One coordinator per House Voice entry. Every minute, and soon after a speaker, a
 #              person or the integration registry changes, it reads the state that the sensors and
@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_PRESENCE_PERSONS, CONF_SPEAKERS, CONF_TTS_ENTITY, DEFAULT_TTS_ENTITY, DOMAIN
 from .health import (
     QUEUE_REASONS,
+    action_for,
     SPEAKER_OFFLINE_AFTER,
     TTS_REASONS,
     disconnected_domains,
@@ -32,6 +33,7 @@ from .health import (
     tts_problem,
 )
 from .registry import CONNECTED_WINDOW_INTERVALS, list_rows
+from .setup_hints import setup_hints
 from .repairs import (
     clear_issue_integration_disconnected,
     clear_issue_queue_problem,
@@ -187,11 +189,20 @@ class HouseVoiceCoordinator(DataUpdateCoordinator):
             "tts_problem": tts_code,
             "queue_problem": queue_code,
             "watched_persons": list(options.get(CONF_PRESENCE_PERSONS) or []),
+            "setup_hints": setup_hints(
+                speakers,
+                list(options.get(CONF_PRESENCE_PERSONS) or []),
+                len(runtime.storage.data) if runtime.storage else 0,
+                len(integrations),
+            ),
             "health": {
                 "status": overall_status(checks),
                 "failed": sum(1 for _, level, _ in checks if level == "fail"),
                 "warnings": sum(1 for _, level, _ in checks if level == "warn"),
-                "checks": [{"name": name, "level": level, "detail": detail} for name, level, detail in checks],
+                "checks": [
+                    {"name": name, "level": level, "detail": detail, "action": action_for(name, level, detail)}
+                    for name, level, detail in checks
+                ],
             },
             "self_test": runtime.diagnostics.self_test if runtime.diagnostics else None,
             "quiet_windows": dict(runtime.speaker_quiet.data) if runtime.speaker_quiet else {},

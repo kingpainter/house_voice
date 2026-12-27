@@ -59,7 +59,7 @@ async def test_dry_run_is_logged_as_dry_run(mock_engine, mock_groups):
     with patch.object(mock_engine, "_log_history") as log:
         await mock_engine.push_briefing(_packet(), SPEAKERS, dry_run=True)
 
-    log.assert_called_once_with("push:indeklima", TEXT, "dry_run")
+    log.assert_called_once_with("push:indeklima", TEXT, "dry_run", items=[{"status": "warn", "text": TEXT}])
 
 
 @pytest.mark.asyncio

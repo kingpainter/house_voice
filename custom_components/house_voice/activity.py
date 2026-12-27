@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: activity.py
 # Description: Activity log for House Voice. One entry for every briefing or event that
 #              was spoken, dropped, blocked or dry-run. Kept in Home Assistant storage, so it

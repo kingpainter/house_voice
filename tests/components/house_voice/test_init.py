@@ -24,7 +24,7 @@ def mock_config_entry():
 
 @pytest.mark.asyncio
 async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry):
-    """Setup registers all HA services (say, say_text, add, delete, test, test_sensor, acknowledge, push_briefing = 8)."""
+    """Setup registers all HA services (say, say_text, add, delete, test, test_sensor, acknowledge, push_briefing, register/unregister_integration, set_speaker_quiet = 11)."""
     with patch("custom_components.house_voice.HouseVoiceStorage") as mock_storage_cls, \
          patch("custom_components.house_voice.HouseVoiceIntegrations", return_value=_storage_mock()), \
          patch("custom_components.house_voice.HouseVoiceGroups") as mock_groups_cls, \
@@ -34,6 +34,12 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \
          patch("custom_components.house_voice.async_register_websocket_commands"), \
+         patch("custom_components.house_voice._remove_empty_speaker_devices"), \
+         patch("custom_components.house_voice.HouseVoiceActivity", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceCoordinator", return_value=MagicMock(async_config_entry_first_refresh=AsyncMock(), async_shutdown=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoicePending", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceDiagnostics", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceSpeakerQuiet", return_value=MagicMock(async_load=AsyncMock())), \
          patch.object(mock_hass.config_entries, "async_forward_entry_setups", new=AsyncMock()):
 
         mock_storage = MagicMock()
@@ -65,7 +71,7 @@ async def test_async_setup_entry_registers_services(mock_hass, mock_config_entry
 
     assert result is True
     # 10 services, same list as on unload
-    assert mock_hass.services.async_register.call_count == 10
+    assert mock_hass.services.async_register.call_count == 11
 
     registered = {
         call[0][1]
@@ -89,6 +95,12 @@ async def test_async_setup_entry_stores_data(mock_hass, mock_config_entry):
          patch("custom_components.house_voice.VoiceEngine") as mock_engine_cls, \
          patch("custom_components.house_voice.async_register_panel", new=AsyncMock()), \
          patch("custom_components.house_voice.async_register_websocket_commands"), \
+         patch("custom_components.house_voice._remove_empty_speaker_devices"), \
+         patch("custom_components.house_voice.HouseVoiceActivity", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceCoordinator", return_value=MagicMock(async_config_entry_first_refresh=AsyncMock(), async_shutdown=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoicePending", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceDiagnostics", return_value=MagicMock(async_load=AsyncMock())), \
+         patch("custom_components.house_voice.HouseVoiceSpeakerQuiet", return_value=MagicMock(async_load=AsyncMock())), \
          patch.object(mock_hass.config_entries, "async_forward_entry_setups", new=AsyncMock()):
 
         mock_storage = MagicMock()
@@ -145,9 +157,9 @@ async def test_async_unload_entry_removes_services(mock_hass, mock_config_entry)
         result = await async_unload_entry(mock_hass, mock_config_entry)
 
     assert result is True
-    # 10 services: say, say_text, add_event, delete_event, test_event, acknowledge,
-    # test_sensor, push_briefing, register_integration, unregister_integration
-    assert mock_hass.services.async_remove.call_count == 10
+    # 11 services: say, say_text, add_event, delete_event, test_event, acknowledge,
+    # test_sensor, push_briefing, register_integration, unregister_integration, set_speaker_quiet
+    assert mock_hass.services.async_remove.call_count == 11
     assert DOMAIN not in mock_hass.data
 
 

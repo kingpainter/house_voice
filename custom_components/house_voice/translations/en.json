@@ -204,5 +204,46 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "last_spoken": {
+        "name": "Last spoken"
+      },
+      "last_self_test": {
+        "name": "Last self test"
+      },
+      "last_error": {
+        "name": "Last error"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "button": {
+      "check_connections": {
+        "name": "Check connections"
+      },
+      "test_packet_dry_run": {
+        "name": "Test packet dry run"
+      },
+      "test_speaker": {
+        "name": "Test speaker"
+      },
+      "clear_last_error": {
+        "name": "Clear last error"
+      },
+      "self_test": {
+        "name": "Self test"
+      },
+      "test": {
+        "name": "Test"
+      }
+    }
   }
 }

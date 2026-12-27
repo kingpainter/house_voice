@@ -1,4 +1,4 @@
-# VERSION = "4.16.0"
+# VERSION = "4.17.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -284,7 +284,7 @@ class HouseVoiceIntegrationStatusSensor(CoordinatorEntity, SensorEntity):
         self._domain = domain
         name = runtime.integrations.get(domain, {}).get("name", domain)
         self._attr_has_entity_name = True
-        self._attr_name = "Status"
+        self._attr_translation_key = "status"
         self._attr_unique_id = f"house_voice_integration_{domain}_status"
         self._attr_device_info = integration_device_info(entry, domain, name)
 
@@ -319,7 +319,7 @@ class HouseVoiceIntegrationLastSpokenSensor(CoordinatorEntity, SensorEntity):
         self._domain = domain
         name = runtime.integrations.get(domain, {}).get("name", domain)
         self._attr_has_entity_name = True
-        self._attr_name = "Last Spoken"
+        self._attr_translation_key = "last_spoken"
         self._attr_unique_id = f"house_voice_integration_{domain}_last_spoken"
         self._attr_device_info = integration_device_info(entry, domain, name)
 
@@ -406,7 +406,7 @@ class HouseVoiceHealthSensor(CoordinatorEntity, SensorEntity):
 class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
     """The result of the last self test: its summary, and each check. Not run yet until the button is pressed."""
 
-    _attr_name = "Last Self Test"
+    _attr_translation_key = "last_self_test"
     _attr_has_entity_name = True
     _attr_unique_id = "house_voice_last_self_test"
     _attr_icon = "mdi:stethoscope"
@@ -440,7 +440,7 @@ class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
 class HouseVoiceLastErrorSensor(SensorEntity):
     """The latest rejected packet or hello: its error, its source and when it happened."""
 
-    _attr_name = "Last Error"
+    _attr_translation_key = "last_error"
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_unique_id = "house_voice_last_error"
