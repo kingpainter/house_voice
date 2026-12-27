@@ -1052,13 +1052,16 @@ class HouseVoicePanel extends HTMLElement {
       ? areaNames.map(area => {
           const list = areas[area];
           const on = list.filter(s => s.online).length;
-          return `<div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${on}/${list.length} ${tr("Online").toLowerCase()}</span></div>${list.map(speakerRow).join("")}`;
+          return `<div class="hv-area-card">
+            <div class="hv-area"><span>${esc(area)}</span><span class="hv-muted">${on}/${list.length} ${tr("Online").toLowerCase()}</span></div>
+            ${list.map(speakerRow).join("")}
+          </div>`;
         }).join("")
       : `<div class="empty">${tr("No speakers chosen. Choose them in the House Voice settings.")}</div>`;
     const speakersHTML = `
       <section class="hv-section">
         <h3>${tr("Speakers ({online}/{total} online)", { online: onlineCount, total: speakers.length })}</h3>
-        ${speakersBody}
+        <div class="hv-areas">${speakersBody}</div>
       </section>`;
 
     return `<div class="integrations-tab">${summary}${attentionHTML}${hintsHTML}${integrationsHTML}${speakersHTML}</div>`;
@@ -1067,7 +1070,17 @@ class HouseVoicePanel extends HTMLElement {
   _integrationsCss() {
     return `
       ha-icon { --mdc-icon-size: 1.05em; vertical-align: -0.18em; }
-      .integrations-tab { max-width: 880px; }
+      .integrations-tab { max-width: 1180px; }
+      .hv-areas { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; align-items:start; }
+      .hv-area-card { border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:4px 10px 10px; min-width:0; }
+      .hv-area-card .hv-area { margin:8px 0 4px; }
+      .hv-area-card .hv-row { flex-wrap:wrap; margin:4px 0; padding:7px 9px; }
+      .hv-area-card .hv-row-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; }
+      .hv-area-card .hv-row-meta { flex:1 1 100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .hv-area-card .hv-row-status { margin-left:auto; }
+      @media (max-width: 1100px) { .hv-areas { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+      @media (max-width: 760px)  { .hv-areas { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+      @media (max-width: 480px)  { .hv-areas { grid-template-columns:1fr; } }
       .hv-summary { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
       .hv-pill { font-weight:600; font-size:13px; padding:6px 12px; border-radius:20px; }
       .hv-pill.ok { background:rgba(34,197,94,0.12); color:#16a34a; }
