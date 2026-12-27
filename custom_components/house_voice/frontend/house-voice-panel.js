@@ -121,209 +121,38 @@ function addTooltipToClass(root, className, tooltip) {
 }
 
 
-// English UI text -> Danish. Used when Home Assistant is set to Danish.
-const HV_DA = {
- "Conditions that must be met before the event plays. Leave empty to always play. All selected conditions must be true (AND logic).": "Betingelser der skal være opfyldt før eventet afspilles. Lad tomt for altid at afspille. Alle valgte betingelser skal være sande (AND-logik).",
- "Unique ID for this event. Used when you call house_voice.say from automations. Cannot be changed after creation.": "Unikt ID for dette event. Bruges når du kalder house_voice.say fra automationer. Kan ikke ændres efter oprettelse.",
- "The event plays only when ALL selected conditions are true. Leave empty to always play.": "Eventet afspilles kun når ALLE valgte betingelser er sande. Lad stå tomt for altid at afspille.",
- "Choose which speakers/groups this event plays on. At least one speaker is required.": "Vælg hvilke højtalere/grupper dette event skal afspille på. Mindst én speaker er påkrævet.",
- "Could not find the config entry. Reload it manually via Settings → Devices & services.": "Kunne ikke finde config entry — genindlæs manuelt via Indstillinger → Enheder & tjenester.",
- "The state the entity must have for the condition to be met (e.g. 'on', 'off', 'true').": "Den tilstand som entity skal have for at betingelsen er opfyldt (fx 'on', 'off', 'true').",
- "Play this event with the current settings. Ignores the spam filter and quiet hours.": "Afspil dette event med nuværende indstillinger. Ignorer spam-filter og stilletimer.",
- "No conditions in the library yet — add one via 'Condition library' below.": "Ingen betingelser i biblioteket endnu — tilføj via 'Betingelsesbibliotek' herunder.",
- "The text to read aloud. Supports Jinja2 templates: {{ entity.attribute }}": "Teksten som skal læses op. Understøtter Jinja2-skabeloner: {{ entity.attribute }}",
- "The priority level sets the playing order. 'Critical' always plays immediately.": "Prioritetsniveau påvirker kørækkefølgen. 'Critical' spiller altid øjeblikkeligt.",
- "Turn quiet hours on or off. During quiet hours, normal and info events are blocked.": "Slå stilletimerne til/fra. Under stilletimerne blokeres normale og info-events.",
- "Home Assistant entity ID to monitor (e.g. binary_sensor.someone_home).": "Home Assistant entity ID der skal overvåges (fx binary_sensor.nogen_hjemme).",
- "The event says one of the messages at random, never the same twice in a row.": "Eventet siger en tilfældig af beskederne, aldrig den samme to gange i træk.",
- "Show only playbacks with this status (completed, failed, blocked, etc.).": "Vis kun afspilninger med denne status (afsluttet, fejlet, blokeret, etc).",
- "Entity ID must use the format 'domain.entity' (e.g. 'sensor.living_room_temp').": "Entity ID skal være på format 'domain.entity' (fx 'sensor.stue_temp').",
- "Full reload of the panel. Useful if something is not working properly.": "Fuld genindlæsning af panelet. Nyttig hvis noget virker uordentligt.",
- "Percentage of playbacks that succeeded without errors or blocking.": "Procentdel af afspilninger der lykkedes uden fejl eller blokering.",
- "Unique ID for this group. Used as 'group:groupname' in events.": "Unikt ID for denne gruppe. Bruges som 'group:grupnavn' i events.",
- "Used in automations: house_voice.say → event: dishwasher_done": "Bruges i automationer: house_voice.say → event: dishwasher_done",
- "Unique ID for this condition. Used in event configuration.": "Unikt ID for denne betingelse. Bruges i event-konfiguration.",
- "Playback volume from 5% to 100%. Default is 35%.": "Afspilningsvolumen fra 5% til 100%. Standardværdien er 35%.",
- "Time when quiet hours start (e.g. 22:00).": "Tidspunkt hvor stilletimerne begynder (fx 22:00 for 10 PM).",
- "Friendly name that explains what the condition means.": "Brugervenlig navn som forklarer hvad betingelsen betyder.",
- "Time when quiet hours end (e.g. 07:00).": "Tidspunkt hvor stilletimerne slutter (fx 07:00 for 7 AM).",
- "Press <strong>＋ Add event</strong> to get started.": "Tryk <strong>＋ Tilføj event</strong> for at komme i gang.",
- "Search all TTS playbacks by event ID or message.": "Søg i alle TTS-afspilninger efter event ID eller besked.",
- "Press <strong>＋ Add group</strong> to create one.": "Tryk <strong>＋ Tilføj gruppe</strong> for at oprette en.",
- "Average duration of playbacks in this period.": "Gennemsnitlig varighed af afspilninger i denne periode.",
- "Friendly name for this group. Shown in the panel.": "Brugervenlig navn for denne gruppe. Vises i panelet.",
- "Download full details about this playback as JSON.": "Download fuld detaljer om denne afspilning som JSON.",
- "No media_player entities found in Home Assistant.": "Ingen media_player entities fundet i Home Assistant.",
- "The condition is met when the entity has this value.": "Betingelsen er opfyldt når entityen har denne værdi.",
- "No conditions yet — click + to add one.": "Ingen betingelser endnu — klik + for at tilføje en.",
- "Used internally to link the condition to events.": "Bruges internt til at koble betingelsen på events.",
- "Choose all speakers that should be in this group.": "Vælg alle højtalere som skal være i denne gruppe.",
- "Choose the date range for the playbacks you want to see.": "Vælg dato-interval for de afspilninger du vil se.",
- "Create a new event that can be used in automations.": "Opret et nyt event der kan bruges i automationer.",
- "Delete this event permanently. Cannot be undone.": "Slet dette event permanent. Kan ikke fortrydes.",
- "Create a new condition that can be used in events.": "Opret en ny betingelse der kan bruges i events.",
- "Entity that must be in the expected state.": "Entity der skal være i den forventede tilstand.",
- "Plates are ready&#10;The dishes are done": "Tallerkenerne er klar&#10;Opvasken er færdig",
- "Play some events to see history here.": "Afspil nogle events for at se historik her.",
- "Close the form without saving changes.": "Luk formularen uden at gemme ændringer.",
- "Choose at least one speaker or group.": "Vælg mindst én højttaler eller gruppe.",
- "🔍 Search by event ID, message or tag...": "🔍 Søg på event ID, besked eller tag...",
- "Used in events as 'group:all_rooms'": "Bruges i events som 'group:alle_rum'",
- "Edit this event's settings.": "Rediger dette events indstillinger.",
- "(optional – all must be met)": "(valgfrit – alle skal være opfyldt)",
- "Reload all data from the server.": "Genindlæs alle data fra serveren.",
- "e.g. binary_sensor.someone_home": "f.eks. binary_sensor.nogen_hjemme",
- "Create a new group of speakers.": "Opret en ny gruppe af højtalere.",
- "Save changes and close the form.": "Gem ændringer og luk formularen.",
- "🔍 Search event ID or text...": "🔍 Søg i event ID eller tekst...",
- "Export all events as JSON": "Eksportér alle events som JSON",
- "(optional, separated by commas)": "(valgfrit, adskilt med komma)",
- "Import events from a JSON file": "Importér events fra JSON fil",
- "Reload data from the server": "Genindlæs data fra serveren",
- "Full reload of the panel": "Fuld genindlæsning af panel",
- "e.g. Dishwasher is done": "f.eks. Opvaskeren er færdig",
- "Repeats until acknowledged": "Gentages indtil kvittering",
- "Play event with test data": "Afspil event med testdata",
- "No voice events yet.": "Ingen voice events endnu.",
- "♻️ House Voice reloaded": "♻️ House Voice genindlæst",
- "Choose at least one speaker.": "Vælg mindst én højttaler.",
- "Speaker not on the list": "Højttaler ikke på listen",
- "(optional, one per line)": "(valgfrit, én pr. linje)",
- "e.g. morning, security": "f.eks. morgen, sikkerhed",
- "No briefings today.": "Ingen briefinger i dag.",
- "Cancel without saving": "Annuller uden at gemme",
- "Edit event details": "Rediger event detaljer",
- "⏳ Waiting for acknowledgement": "⏳ Venter på kvittering",
- "Condition ID is missing.": "Betingelse ID mangler.",
- "e.g. Someone is home": "f.eks. Nogen er hjemme",
- "e.g. dishwasher_done": "f.eks. dishwasher_done",
- "Delete group permanently": "Slet gruppe permanent",
- "No history yet.": "Ingen historik endnu.",
- "Delete event permanently": "Slet event permanent",
- "Alternative messages": "Alternative beskeder",
- "No events match": "Ingen events matcher",
- "No groups yet.": "Ingen grupper endnu.",
- "Speakers / Groups": "Højttalere / Grupper",
- "Condition library": "Betingelsesbibliotek",
- "No events today.": "Ingen events i dag.",
- "e.g. someone_home": "f.eks. nogen_hjemme",
- "Create a new event": "Opret et nyt event",
- "Create a new group": "Opret en ny gruppe",
- "New speaker group": "Ny højttalergruppe",
- "Quiet timer active": "Stille timer aktiv",
- "Expected state": "Forventet tilstand",
- "Filter by area": "Filtrér på område",
- "Add condition": "Tilføj betingelse",
- "— No area —": "— Ingen område —",
- "e.g. All rooms": "f.eks. Alle rum",
- "e.g. all_rooms": "f.eks. alle_rum",
- "Filter by tag": "Filtrér på tag",
- "Save changes": "Gem ændringer",
- "All statuses": "Alle statuser",
- "(no text)": "(ingen tekst)",
- "Condition ID": "Betingelse ID",
- "Add group": "Tilføj gruppe",
- "Integrations": "Integrationer",
- "All areas": "Alle områder",
- "Nobody home": "Ingen hjemme",
- "Quiet timer": "Stille timer",
- "Add event": "Tilføj event",
- "Acknowledgements": "Kvitteringer",
- "Conditions": "Betingelser",
- "(optional)": "(valgfrit)",
- "Quiet hours": "Stille tid",
- "Dry run": "Tør kørsel",
- "Condition": "Betingelse",
- "Speakers": "Højttalere",
- "Acknowledgement": "Kvittering",
- "Briefings": "Briefinger",
- "Could not": "Kunne ikke",
- "All tags": "Alle tags",
- "Group ID": "Gruppe ID",
- "Priority": "Prioritet",
- "Reload": "Genindlæs",
- "Export": "Eksportér",
- "Edit: ": "Rediger: ",
- "Volume:": "Volumen:",
- "Import": "Importér",
- "Cancel": "Annuller",
- "History": "Historik",
- "Volume": "Volumen",
- "Acknowledge": "Kvittér",
- "Refresh": "Opdater",
- "Edit": "Rediger",
- "Groups": "Grupper",
- "Message": "Besked",
- "Area": "Område",
- "Today": "I dag",
- "Name": "Navn",
- "Delete": "Slet",
- "Save": "Gem",
- "Events": "Events",
- "Edit:": "Rediger:",
- "Error": "Fejl",
- "Error reloading": "Fejl ved genindlæsning",
- "Error loading acknowledgements": "Fejl ved indlæsning af kvitteringer",
- "Delete event": "Slet event",
- "Delete condition": "Slet betingelse",
- "Delete group": "Slet gruppe",
- "saved": "gemt",
- "deleted": "slettet",
- "people at home": "hjemme",
- "nobody home": "ingen hjemme",
- "Plates are ready\nThe dishes are done": "Tallerkenerne er klar\nOpvasken er færdig",
- "Reload House Voice Manager?": "Genindlæs House Voice Manager?"
-};
-
-// Integrations tab strings. English is the default; Danish is used when Home Assistant is set to Danish.
-// Action and hint texts come from Python in English; the Danish versions are keyed by those English sentences.
-const HV_INT = {
-  en: {
-    attention: "Needs attention ({n})", allOk: "Everything is running as expected.",
-    noContact: "no contact {ago}. Check that the integration is running.",
-    offline: "is offline", offlineIn: "in {area}",
-    connected: "Connected", waiting: "Waiting", disconnected: "Disconnected",
-    speakersOnline: "speakers online", health: "Health", interval: "Integrations (interval {s} s)",
-    byRoom: "Speakers by room", noRoom: "No room", online: "Online", offlineBadge: "Offline",
-    lastSeen: "Last seen {ago}", lastSpoke: "Last spoke {ago}", neverSpoke: "Has not spoken yet",
-    noMessages: "No messages yet", noIntegrations: "No integration has said hello yet.",
-    noSpeakers: "No speakers chosen. Choose them in the House Voice settings.",
-    nextSteps: "Next steps", spoken: "Spoken", dryRun: "Dry run", quiet: "Quiet hours",
-    nobody: "Nobody home", rejected: "Rejected", ok: "OK", warn: "Warning", fail: "Error",
-  },
-  da: {
-    attention: "Kræver opmærksomhed ({n})", allOk: "Alt kører som forventet.",
-    noContact: "ingen kontakt {ago}. Tjek at integrationen kører.",
-    offline: "er offline", offlineIn: "i {area}",
-    connected: "Forbundet", waiting: "Venter", disconnected: "Afbrudt",
-    speakersOnline: "højtalere online", health: "Helbred", interval: "Integrationer (interval {s} s)",
-    byRoom: "Højtalere efter rum", noRoom: "Intet rum", online: "Online", offlineBadge: "Offline",
-    lastSeen: "Sidst set {ago}", lastSpoke: "Sidst talt {ago}", neverSpoke: "Har ikke talt endnu",
-    noMessages: "Ingen beskeder endnu", noIntegrations: "Ingen integrationer har sagt hej endnu.",
-    noSpeakers: "Ingen højtalere valgt. Vælg dem i House Voice-indstillingerne.",
-    nextSteps: "Næste skridt", spoken: "Talt", dryRun: "Tør kørsel", quiet: "Stille tid",
-    nobody: "Ingen hjemme", rejected: "Afvist", ok: "OK", warn: "Advarsel", fail: "Fejl",
-  },
-};
-
-const HV_ACTION_DA = {
-  "Check that the disconnected integration is running and can reach House Voice.": "Tjek at den afbrudte integration kører og kan nå House Voice.",
-  "Restart the waiting integration, or wait for its first hello.": "Genstart den ventende integration, eller vent på dens første hej.",
-  "Choose speakers in the House Voice settings.": "Vælg højtalere i House Voice-indstillingerne.",
-  "Check that the speakers are powered on and reachable from Home Assistant.": "Tjek at højtalerne er tændt og kan nås fra Home Assistant.",
-  "Check the offline speakers. Announcements go to the online ones.": "Tjek de offline højttalere. Meddelelser går til de online.",
-  "Check the text-to-speech integration and the entity set in the House Voice settings.": "Tjek tekst-til-tale-integrationen og entiteten i House Voice-indstillingerne.",
-  "Reload House Voice to restart the queue worker.": "Genindlæs House Voice for at genstarte køens arbejder.",
-  "Check the speaker that is playing. If it is stuck, restart its media player.": "Tjek den højttaler, der spiller. Hvis den hænger, så genstart dens medieafspiller.",
-  "Send fewer announcements at once, and check that the speakers are playing.": "Send færre meddelelser ad gangen, og tjek at højttalerne spiller.",
-  "Acknowledge the waiting announcements, or lower their maximum count.": "Kvittér de ventende meddelelser, eller sæt det maksimale antal lavere.",
-};
-
-const HV_HINT_DA = {
-  "Choose the speakers House Voice may use in the settings.": "Vælg de højtalere House Voice må bruge i indstillingerne.",
-  "No integration has said hello yet. Add House Voice to one of your integrations.": "Ingen integration har sagt hej endnu. Tilføj House Voice til en af dine integrationer.",
-  "Create your first announcement, for example a doorbell message.": "Opret din første meddelelse, fx en dørklokkebesked.",
-  "Add a person to presence, so House Voice knows when someone is home.": "Tilføj en person til tilstedeværelse, så House Voice ved, hvornår nogen er hjemme.",
+// Integrations tab text (English). Translations are in translations/da.json under "panel".
+const HV_INT_EN = {
+  "attention": "Needs attention ({n})",
+  "allOk": "Everything is running as expected.",
+  "noContact": "no contact {ago}. Check that the integration is running.",
+  "offline": "is offline",
+  "offlineIn": "in {area}",
+  "connected": "Connected",
+  "waiting": "Waiting",
+  "disconnected": "Disconnected",
+  "speakersOnline": "speakers online",
+  "health": "Health",
+  "interval": "Integrations (interval {s} s)",
+  "byRoom": "Speakers by room",
+  "noRoom": "No room",
+  "online": "Online",
+  "offlineBadge": "Offline",
+  "lastSeen": "Last seen {ago}",
+  "lastSpoke": "Last spoke {ago}",
+  "neverSpoke": "Has not spoken yet",
+  "noMessages": "No messages yet",
+  "noIntegrations": "No integration has said hello yet.",
+  "noSpeakers": "No speakers chosen. Choose them in the House Voice settings.",
+  "nextSteps": "Next steps",
+  "spoken": "Spoken",
+  "dryRun": "Dry run",
+  "quiet": "Quiet hours",
+  "nobody": "Nobody home",
+  "rejected": "Rejected",
+  "ok": "OK",
+  "warn": "Warning",
+  "fail": "Error"
 };
 
 class HouseVoicePanel extends HTMLElement {
@@ -340,6 +169,7 @@ class HouseVoicePanel extends HTMLElement {
     this._activityToday = [];   // today's briefings and events with text (house_voice/get_activity_today)
     this._integrations  = [];   // registry rows with status
     this._health        = null; // overall health and its checks (health.py)
+    this._strings       = {};   // panel text for the current language (translations/*.json, "panel")
     this._speakers      = [];   // speakers House Voice may use
     this._interval      = 600;
     this._tab           = "events";       // "events" | "groups" | "history"
@@ -398,6 +228,7 @@ class HouseVoicePanel extends HTMLElement {
         this._loadPending(),
         this._loadIntegrations(),
         this._loadActivityToday(),
+        this._loadStrings(),
       ]);
     } finally {
       this._loading = false;
@@ -555,6 +386,14 @@ class HouseVoicePanel extends HTMLElement {
   _hhmm(iso) {
     const d = new Date(iso);
     return isNaN(d) ? "" : d.toLocaleTimeString(this._locale(), { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // Panel text for the user's language, from translations/<lang>.json. English when no Danish file applies.
+  async _loadStrings() {
+    try {
+      const res = await this._hass.callWS({ type: "house_voice/get_panel_strings" });
+      this._strings = res.strings || {};
+    } catch (e) { console.error("House Voice: load strings", e); this._strings = {}; }
   }
 
   // Integrations and speakers change slowly. Reuse the last answer for 30 seconds, so tab switches do not refetch.
@@ -1054,22 +893,23 @@ class HouseVoicePanel extends HTMLElement {
 
   // Danish text for an English string. English is used when the language is not Danish.
   _tr(s) {
-    if (this._lang() !== "da" || typeof s !== "string") return s;
-    return HV_DA[s] ?? s;
+    if (typeof s !== "string") return s;
+    return this._strings?.[s] ?? s;
   }
 
   // Translate the visible text and the title/placeholder attributes of a rendered tree.
   // Only whole strings are matched (a leading icon is allowed), so user content is not changed.
   _trDom(root) {
-    if (this._lang() !== "da" || !root) return;
+    if (!root) return;
+    const D = this._strings || {};
     const tr = (s) => {
       const trimmed = s.trim();
       if (!trimmed) return s;
       const lead = s.slice(0, s.indexOf(trimmed));
       const trail = s.slice(s.indexOf(trimmed) + trimmed.length);
-      if (HV_DA[trimmed]) return lead + HV_DA[trimmed] + trail;
+      if (D[trimmed]) return lead + D[trimmed] + trail;
       const m = trimmed.match(/^([^\p{L}\p{N}(]+\s*)(.+)$/su);
-      if (m && HV_DA[m[2]]) return lead + m[1] + HV_DA[m[2]] + trail;
+      if (m && D[m[2]]) return lead + m[1] + D[m[2]] + trail;
       return s;
     };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -1091,20 +931,19 @@ class HouseVoicePanel extends HTMLElement {
   _lang() { return String(this._hass?.language || "en").startsWith("da") ? "da" : "en"; }
 
   _t(key, vars = {}) {
-    let text = (HV_INT[this._lang()] || HV_INT.en)[key] ?? HV_INT.en[key] ?? key;
+    let text = this._tr(HV_INT_EN[key] ?? key);
     Object.entries(vars).forEach(([k, v]) => { text = text.replace(`{${k}}`, v); });
     return text;
   }
 
   _actionText(action) {
-    return this._lang() === "da" ? (HV_ACTION_DA[action] || action) : action;
+    return this._tr(action);
   }
 
   _hintText(hint) {
-    if (this._lang() !== "da") return hint;
     const m = hint.match(/^Give (.+) an area, so announcements can be sent by room\.$/);
-    if (m) return `Giv ${m[1]} et rum, så meddelelser kan sendes pr. rum.`;
-    return HV_HINT_DA[hint] || hint;
+    if (m) return this._tr("Give {names} an area, so announcements can be sent by room.").replace("{names}", m[1]);
+    return this._tr(hint);
   }
 
   _integrationsHTML() {

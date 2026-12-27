@@ -16,6 +16,9 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
+from pathlib import Path
+import json as _json
+
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 try:
@@ -39,6 +42,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_events)
     websocket_api.async_register_command(hass, ws_get_media_players)
     websocket_api.async_register_command(hass, ws_get_integrations)
+    websocket_api.async_register_command(hass, ws_get_panel_strings)
     websocket_api.async_register_command(hass, ws_save_event)
     websocket_api.async_register_command(hass, ws_delete_event)
     websocket_api.async_register_command(hass, ws_test_event)
@@ -160,6 +164,34 @@ def ws_get_integrations(
 
 
 # ── Get all media_player entities from HA ─────────────────────────────────────
+
+_TRANSLATIONS_DIR = Path(__file__).parent / "translations"
+
+
+def _load_panel_strings(lang: str) -> dict[str, str]:
+    """Read the "panel" section of translations/<lang>.json, falling back to English."""
+    for candidate in (lang, "en"):
+        try:
+            data = _json.loads((_TRANSLATIONS_DIR / f"{candidate}.json").read_text(encoding="utf-8"))
+            return data.get("panel", {})
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
+@websocket_api.websocket_command({"type": f"{DOMAIN}/get_panel_strings"})
+@websocket_api.async_response
+async def ws_get_panel_strings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any]
+) -> None:
+    """Return the panel text for the user's language."""
+    language = str(getattr(connection, "language", None) or hass.config.language or "en")
+    lang = "da" if language.startswith("da") else "en"
+    strings = await hass.async_add_executor_job(_load_panel_strings, lang)
+    connection.send_result(msg["id"], {"language": lang, "strings": strings})
+
 
 @websocket_api.websocket_command({"type": f"{DOMAIN}/get_media_players"})
 @callback
