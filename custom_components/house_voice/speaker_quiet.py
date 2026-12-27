@@ -1,4 +1,4 @@
-# VERSION = "4.13.0"
+# VERSION = "4.14.0"
 # File: speaker_quiet.py
 # Description: Quiet hours per speaker, on top of the house quiet hours. A speaker with its own
 #              window is skipped during that window, and the other speakers still play. The pure

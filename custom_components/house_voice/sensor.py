@@ -1,4 +1,4 @@
-# VERSION = "4.13.0"
+# VERSION = "4.14.0"
 # File: sensor.py
 # Description: Sensors for House Voice Manager. The activity sensor counts briefings and events
 #              today, from the activity log in storage (activity.py). The other sensors read the
@@ -144,6 +144,17 @@ def set_integration_device_enabled(hass: HomeAssistant, entry: ConfigEntry, doma
     )
 
 
+def _speaker_name(hass: HomeAssistant, entity_id: str) -> str:
+    """A readable name for a speaker: its friendly name, else its registry name, else its entity ID turned into words."""
+    state = hass.states.get(entity_id)
+    if state is not None and state.attributes.get("friendly_name"):
+        return str(state.attributes["friendly_name"])
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and (entry.name or entry.original_name):
+        return str(entry.name or entry.original_name)
+    return entity_id.split(".", 1)[-1].replace("_", " ").title()
+
+
 def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, object]]:
     """The speakers House Voice may use, with their room (HA area) and online state (section 6.4)."""
     entity_registry = er.async_get(hass)
@@ -162,7 +173,7 @@ def speaker_rows(hass: HomeAssistant, entity_ids: list[str]) -> list[dict[str, o
         area = area_registry.async_get_area(area_id) if area_id else None
         rows.append({
             "entity_id": entity_id,
-            "name": (state.attributes.get("friendly_name") if state else None) or entity_id,
+            "name": _speaker_name(hass, entity_id),
             "area": area.name if area else None,
             "online": bool(state is not None and state.state not in ("unavailable", "unknown")),
         })
@@ -273,7 +284,8 @@ class HouseVoiceIntegrationStatusSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._domain = domain
         name = runtime.integrations.get(domain, {}).get("name", domain)
-        self._attr_name = f"House Voice {name} Status"
+        self._attr_has_entity_name = True
+        self._attr_name = "Status"
         self._attr_unique_id = f"house_voice_integration_{domain}_status"
         self._attr_device_info = integration_device_info(entry, domain, name)
 
@@ -307,7 +319,8 @@ class HouseVoiceIntegrationLastSpokenSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._domain = domain
         name = runtime.integrations.get(domain, {}).get("name", domain)
-        self._attr_name = f"House Voice {name} Last Spoken"
+        self._attr_has_entity_name = True
+        self._attr_name = "Last Spoken"
         self._attr_unique_id = f"house_voice_integration_{domain}_last_spoken"
         self._attr_device_info = integration_device_info(entry, domain, name)
 
@@ -395,7 +408,8 @@ class HouseVoiceHealthSensor(CoordinatorEntity, SensorEntity):
 class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
     """The result of the last self test: its summary, and each check. Not run yet until the button is pressed."""
 
-    _attr_name = "House Voice Last Self Test"
+    _attr_name = "Last Self Test"
+    _attr_has_entity_name = True
     _attr_unique_id = "house_voice_last_self_test"
     _attr_icon = "mdi:stethoscope"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -428,7 +442,9 @@ class HouseVoiceSelfTestSensor(CoordinatorEntity, SensorEntity):
 class HouseVoiceLastErrorSensor(SensorEntity):
     """The latest rejected packet or hello: its error, its source and when it happened."""
 
-    _attr_name = "House Voice Last Error"
+    _attr_name = "Last Error"
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_unique_id = "house_voice_last_error"
     _attr_icon = "mdi:alert-circle-outline"
     _attr_should_poll = False

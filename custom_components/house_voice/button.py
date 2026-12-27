@@ -1,4 +1,4 @@
-# VERSION = "4.13.0"
+# VERSION = "4.14.0"
 # File: button.py
 # Description: Diagnostics buttons for House Voice Manager, on the integration page. They check
 #              the connections, send a dry-run test packet, speak a test phrase on one speaker
@@ -77,6 +77,7 @@ class _DiagnosticButton(ButtonEntity):
     """Common setup: diagnostic category and the House Voice device."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._entry = entry
@@ -86,7 +87,7 @@ class _DiagnosticButton(ButtonEntity):
 class HouseVoiceCheckConnectionsButton(_DiagnosticButton):
     """Shows every integration's status and how many speakers are online."""
 
-    _attr_name = "House Voice Check Connections"
+    _attr_name = "Check Connections"
     _attr_unique_id = "house_voice_check_connections"
     _attr_icon = "mdi:lan-check"
 
@@ -118,7 +119,7 @@ class HouseVoiceCheckConnectionsButton(_DiagnosticButton):
 class HouseVoiceDryRunTestButton(_DiagnosticButton):
     """Sends the fixed test packet with dry run on one speaker. Nothing is spoken."""
 
-    _attr_name = "House Voice Test Packet Dry Run"
+    _attr_name = "Test Packet Dry Run"
     _attr_unique_id = "house_voice_test_packet_dry_run"
     _attr_icon = "mdi:flask-outline"
 
@@ -146,7 +147,7 @@ class HouseVoiceDryRunTestButton(_DiagnosticButton):
 class HouseVoiceSpeakerTestButton(_DiagnosticButton):
     """Speaks a short test phrase on one online speaker. This one makes sound."""
 
-    _attr_name = "House Voice Test Speaker"
+    _attr_name = "Test Speaker"
     _attr_unique_id = "house_voice_test_speaker"
     _attr_icon = "mdi:volume-high"
 
@@ -167,7 +168,7 @@ class HouseVoiceSpeakerTestButton(_DiagnosticButton):
 class HouseVoiceClearErrorButton(_DiagnosticButton):
     """Clears the last error shown on the last error sensor."""
 
-    _attr_name = "House Voice Clear Last Error"
+    _attr_name = "Clear Last Error"
     _attr_unique_id = "house_voice_clear_last_error"
     _attr_icon = "mdi:close-circle-outline"
 
@@ -179,7 +180,7 @@ class HouseVoiceClearErrorButton(_DiagnosticButton):
 class HouseVoiceSelfTestButton(_DiagnosticButton):
     """Refreshes the health checks, sends a dry run packet, and keeps and shows the result."""
 
-    _attr_name = "House Voice Self Test"
+    _attr_name = "Self Test"
     _attr_unique_id = "house_voice_self_test"
     _attr_icon = "mdi:stethoscope"
 
@@ -228,6 +229,8 @@ class HouseVoiceSpeakerPhraseButton(_DiagnosticButton):
     """Speaks a short test phrase on one speaker, so each speaker can be checked on its own."""
 
     _attr_icon = "mdi:bullhorn"
+    # A control on the speaker's own device, not a diagnostic
+    _attr_entity_category = None
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, entity_id: str, name: str, area: str | None = None
@@ -237,7 +240,7 @@ class HouseVoiceSpeakerPhraseButton(_DiagnosticButton):
         self._entity_id = entity_id
         self._speaker_name = name
         self._attr_device_info = speaker_device_info(entry, entity_id, name, area)
-        self._attr_name = f"House Voice Test {name}"
+        self._attr_name = "Test"
         self._attr_unique_id = f"house_voice_test_{entity_id}"
 
     async def async_press(self) -> None:

@@ -1,4 +1,4 @@
-# VERSION = "4.13.0"
+# VERSION = "4.14.0"
 # File: test_diagnostics_state.py
 # Description: Unit tests for the counters, last spoken time and recent errors in registry.py,
 #              and the speaker offline tracking and disconnected list in health.py. Both modules

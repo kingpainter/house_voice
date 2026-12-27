@@ -1,4 +1,4 @@
-# VERSION = "4.13.0"
+# VERSION = "4.14.0"
 #              Registers services, WebSocket API, sidebar panel and sensor.
 #              v3.4.0: migrated hass.data[DOMAIN] → entry.runtime_data (HA 2026 best practice).
 
@@ -100,7 +100,7 @@ class HouseVoiceRuntimeData:
     contacted: set[str] = field(default_factory=set)
     # Activity log of briefings and events, kept in storage (activity.py)
     activity: Any | None = None
-    # Diagnostics state (v4.13.0): listeners are the sensors and buttons that show it
+    # Diagnostics state (v4.14.0): listeners are the sensors and buttons that show it
     listeners: list[Callable[[], None]] = field(default_factory=list)
     # The latest rejections, newest last, capped at RECENT_ERRORS_MAX (registry.py)
     errors: list[dict[str, Any]] = field(default_factory=list)

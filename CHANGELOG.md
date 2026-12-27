@@ -1,3 +1,14 @@
+## [4.14.0] - 2026-12-27
+
+Cleaner device pages. Names and categories now match the device they sit on, and speaker names no longer fall back to entity IDs.
+
+### Changed
+- **Short entity names under their device.** Status, Last Spoken, Online, Test, Check Connections, Self Test and similar, instead of repeating "House Voice" on every device. Entity IDs do not change.
+- **Speaker test is a control** on the speaker's device, not a diagnostic. Its online sensor is on the same device.
+- **Last Error is a diagnostic** sensor, like Last Self Test.
+- **Speaker names** come from the friendly name, else the registry name, else the entity ID turned into words. Before, a speaker that was not in the state machine showed its raw entity ID as its name.
+- Friendly names of these entities change, because they now come from the device name and the short name. Dashboards that use entity IDs are not affected.
+
 ## [4.13.0] - 2026-12-27
 
 Better grouping on the integration page. Speakers and diagnostics get their own devices, so the page no longer puts everything in one flat list.
